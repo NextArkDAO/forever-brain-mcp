@@ -76,10 +76,15 @@ jobs:
                           "brain_recall",
                           "brain_trace",
                           "brain_health",
+                          "steward_preview",
+                          "steward_apply",
+                          "steward_undo",
                       }
                       assert expected.issubset(names), f"Missing tools: {expected - names}"
                       health = await client.call_tool("brain_health", {})
                       assert health.data["status"] == "ok", f"Unexpected health: {health.data}"
+                      preview = await client.call_tool("steward_preview", {})
+                      assert preview.data["destructive_deletes"] == 0, f"Unexpected preview: {preview.data}"
                       print("CI STDIO SMOKE PASSED:", sorted(names))
 
           asyncio.run(smoke())

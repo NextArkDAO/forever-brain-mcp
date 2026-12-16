@@ -1,4 +1,4 @@
-"""Forever Brain FastMCP server.
+"""Forever Brain FastMCP server v0.2 (Two-Ring Vault + Hybrid Recall + Memory Steward).
 
 Single trusted local client over stdio.
 """
@@ -11,6 +11,7 @@ from typing import Literal
 
 from fastmcp import FastMCP
 
+from forever_brain_mcp.steward import MemorySteward
 from forever_brain_mcp.vault import ForeverBrainVault
 
 os.umask(0o077)
@@ -18,10 +19,11 @@ os.umask(0o077)
 mcp = FastMCP(
     name="Forever Brain",
     instructions=(
-        "Local-first, encrypted, source-attributed, bi-temporal memory for AI agents. "
+        "Local-first, encrypted, source-attributed, bi-temporal memory + Memory Steward for AI agents. "
         "Call brain_startup at session start, brain_recall before assuming prior facts, "
-        "brain_remember for new durable facts/decisions, and brain_correct whenever a prior "
-        "fact changes so history is preserved without stale ghosts."
+        "brain_remember for new durable facts/decisions (scope='private' or 'crew'), "
+        "brain_correct whenever a prior fact changes, and steward_preview/steward_apply "
+        "to compact aged-out task clutter into cold encrypted history with full undo."
     ),
 )
 
@@ -35,10 +37,14 @@ def _get_vault() -> ForeverBrainVault:
     return _vault_instance
 
 
+def _get_steward() -> MemorySteward:
+    return MemorySteward(_get_vault())
+
+
 @mcp.tool
-def brain_startup(limit: int = 12) -> dict:
-    """Recall bounded startup context (identity, principles, active decisions, focus) for a new session."""
-    return _get_vault().startup(limit=limit)
+def brain_startup(limit: int = 12, include_shared: bool = True) -> dict:
+    """Recall bounded startup context (identity, principles, active decisions, focus) across private + optional shared crew vault."""
+    return _get_vault().startup(limit=limit, include_shared=include_shared)
 
 
 @mcp.tool
@@ -61,21 +67,12 @@ def brain_remember(
     status: Literal["current", "completed", "unknown"] = "current",
     trust: Literal["user", "agent", "external"] = "agent",
     event_at: str | None = None,
+    scope: Literal["private", "crew"] = "private",
+    contains_private_memory: bool | None = None,
+    contains_personal_data: bool | None = None,
+    contains_secrets: bool | None = None,
 ) -> dict:
-    """Save an encrypted, source-attributed, bi-temporal memory record.
-
-    Args:
-        record_id: Stable lowercase slug (e.g. 'project.pricing.v1'). Reusing the exact
-            same ID and payload is an idempotent no-op.
-        topic: Dot-separated category (e.g. 'project.pricing', 'user.preferences').
-        text: The durable fact, decision, or lesson to remember (1-12000 chars).
-        source: Where this fact came from (file path, URL, conversation date, or user quote).
-        kind: Record type (identity, decision, principle, preference, work, lesson, focus, fact, history).
-        status: Lifecycle status (current, completed, unknown).
-        trust: Trust boundary (user, agent, external). External data is never automatic authority.
-        event_at: Optional ISO-8601 timestamp with timezone of WHEN this fact became true
-            (distinct from recorded_at, when the agent learned it).
-    """
+    """Save an encrypted, source-attributed, bi-temporal memory record in private or shared crew scope."""
     return _get_vault().remember(
         record_id=record_id,
         topic=topic,
@@ -85,6 +82,10 @@ def brain_remember(
         status=status,
         trust=trust,
         event_at=event_at,
+        scope=scope,
+        contains_private_memory=contains_private_memory,
+        contains_personal_data=contains_personal_data,
+        contains_secrets=contains_secrets,
     )
 
 
@@ -97,21 +98,12 @@ def brain_correct(
     event_at: str | None = None,
     status: Literal["current", "completed", "unknown"] | None = None,
     trust: Literal["user", "agent", "external"] | None = None,
+    scope: Literal["private", "crew"] = "private",
+    contains_private_memory: bool | None = None,
+    contains_personal_data: bool | None = None,
+    contains_secrets: bool | None = None,
 ) -> dict:
-    """Non-destructively supersede an outdated memory with a corrected fact.
-
-    Preserves the full audit trail while ensuring future brain_recall and brain_startup
-    calls return only the corrected truth.
-
-    Args:
-        old_record_id: The existing active record_id being replaced.
-        new_record_id: A new unique lowercase slug (e.g. 'project.pricing.v2').
-        text: The updated truth.
-        source: Evidence or attribution for why this changed.
-        event_at: Optional ISO-8601 timestamp with timezone of when the new truth took effect.
-        status: Optional updated status (defaults to the superseded record's status).
-        trust: Optional updated trust tier (defaults to the superseded record's trust tier).
-    """
+    """Non-destructively supersede an outdated memory with a corrected fact while preserving full lineage."""
     return _get_vault().correct(
         old_record_id=old_record_id,
         new_record_id=new_record_id,
@@ -120,6 +112,10 @@ def brain_correct(
         event_at=event_at,
         status=status,
         trust=trust,
+        scope=scope,
+        contains_private_memory=contains_private_memory,
+        contains_personal_data=contains_personal_data,
+        contains_secrets=contains_secrets,
     )
 
 
@@ -128,33 +124,74 @@ def brain_recall(
     query: str,
     topic: str | None = None,
     include_history: bool = False,
+    include_archived: bool = False,
     as_of: str | None = None,
+    scope: Literal["both", "private", "crew"] = "both",
     limit: int = 10,
 ) -> dict:
-    """Search memory records by keywords or topic.
-
-    Returns active (non-superseded) truth by default. Set include_history=True to inspect
-    superseded records, or pass as_of (ISO-8601 with timezone) to return what was recorded by that time. event_at is descriptive, not a query cutoff.
-    """
+    """Search memory records using BM25 + optional local semantic fusion across private and/or shared crew scopes."""
     return _get_vault().recall(
         query=query,
         topic=topic,
         include_history=include_history,
+        include_archived=include_archived,
         as_of=as_of,
+        scope=scope,
         limit=limit,
     )
 
 
 @mcp.tool
-def brain_trace(record_id: str) -> dict:
-    """Trace the complete revision lineage (original -> corrections -> current truth) for a record_id."""
-    return _get_vault().trace(record_id=record_id)
+def brain_trace(record_id: str, scope: Literal["both", "private", "crew"] = "both") -> dict:
+    """Trace the complete revision lineage (including cold-archived ancestors) for a record_id."""
+    return _get_vault().trace(record_id=record_id, scope=scope)
 
 
 @mcp.tool
 def brain_health() -> dict:
-    """Check vault encryption, capacity pressure, record counts, and integrity hash without exposing secrets."""
+    """Check vault encryption, capacity pressure, hot/cold record counts, shared crew status, and integrity hash."""
     return _get_vault().health()
+
+
+@mcp.tool
+def steward_preview(
+    completed_ttl_days: int = 14,
+    superseded_grace_days: int = 7,
+    scope: Literal["private", "crew"] = "private",
+) -> dict:
+    """Read-only Memory Steward dry run: preview aged-out completed tasks and superseded clutter eligible for cold archiving."""
+    return _get_steward().preview(
+        completed_ttl_days=completed_ttl_days,
+        superseded_grace_days=superseded_grace_days,
+        scope=scope,
+    )
+
+
+@mcp.tool
+def steward_apply(
+    completed_ttl_days: int = 14,
+    superseded_grace_days: int = 7,
+    record_ids: list[str] | None = None,
+    expected_plan_hash: str | None = None,
+    scope: Literal["private", "crew"] = "private",
+) -> dict:
+    """Atomically compact eligible clutter into the encrypted cold checkpoint (non-destructive; reversible with steward_undo)."""
+    return _get_steward().apply(
+        completed_ttl_days=completed_ttl_days,
+        superseded_grace_days=superseded_grace_days,
+        record_ids=record_ids,
+        expected_plan_hash=expected_plan_hash,
+        scope=scope,
+    )
+
+
+@mcp.tool
+def steward_undo(
+    steward_id: str | None = None,
+    scope: Literal["private", "crew"] = "private",
+) -> dict:
+    """Undo the latest (or specified) Memory Steward compaction run, restoring records to the hot startup vault."""
+    return _get_steward().undo(steward_id=steward_id, scope=scope)
 
 
 @mcp.resource("brain://status")
@@ -171,14 +208,16 @@ def resource_recent() -> str:
 
 @mcp.prompt
 def session_handoff(project: str = "general") -> str:
-    """Reusable end-of-session prompt to save verified decisions and corrections to Forever Brain."""
+    """Reusable end-of-session prompt to save verified decisions, corrections, and run Memory Steward preview."""
     return (
         f"Before ending this '{project}' session, review what changed:\n"
         "1. Call brain_recall to check if any existing record is now outdated.\n"
         "2. For any changed fact or decision, call brain_correct with the old_record_id, a new_record_id, "
         "exact source attribution, and event_at (when it became true).\n"
-        "3. For genuinely new durable decisions or lessons, call brain_remember with an explicit source and trust tier.\n"
-        "4. Never store secrets, API keys, or unverified guesses."
+        "3. For genuinely new durable decisions or lessons, call brain_remember (use scope='crew' only for "
+        "non-secret team-wide decisions, otherwise scope='private').\n"
+        "4. Periodically call steward_preview() to keep startup context compact.\n"
+        "5. Never store secrets, API keys, or unverified guesses."
     )
 
 

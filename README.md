@@ -14,8 +14,10 @@ Built with FastMCP for POSIX hosts. Verified host: Hermes Agent 0.23.3 on macOS.
 | **Corrections without stale ghosts** | Manual edits | Returns old & new together | **Non-destructive `brain_correct` supersession** |
 | **Bi-temporal truth** (*when true* vs. *when learned*) | No | Rarely | Stores both timestamps. `as_of` filters by recording time. |
 | **Source attribution & trust tiers** | Informal | Usually lost | **Required `source` + `trust` (`user`/`agent`/`external`)** |
-| **Full revision lineage** | Git only | No | **`brain_trace(record_id)` chain** |
+| **Full revision lineage** | Git only | No | **`brain_trace(record_id)` across hot + cold** |
 | **Bounded startup budget** | Manual | Top-K noise | **`brain_startup(limit)` priority-ranked** |
+| **Non-destructive cold compaction** | Manual pruning | Silent decay / deletion | **Memory Steward (`preview` → `apply` → `undo`)** |
+| **Two-Ring team memory** | Shared folder risk | Mixed index | **Isolated `private` vault + secret-screened `crew` ring** |
 
 ---
 
@@ -83,7 +85,7 @@ mcp_servers:
     env:
       FOREVER_BRAIN_DIR: ~/.forever-brain/vault
 ```
-Restart Hermes, and your agent immediately gets `brain_startup`, `brain_remember`, `brain_correct`, `brain_recall`, `brain_trace`, and `brain_health`.
+Restart Hermes, and your agent immediately gets `brain_startup`, `brain_remember`, `brain_correct`, `brain_recall`, `brain_trace`, `brain_health`, `steward_preview`, `steward_apply`, and `steward_undo`.
 
 ### 3. Or Install into Claude Code / Claude Desktop / Cursor
 ```bash
@@ -105,12 +107,15 @@ fastmcp call src/forever_brain_mcp/server.py brain_health --json
 
 | Surface | Name | Purpose |
 |---|---|---|
-| Tool | `brain_startup(limit=12)` | Bounded session-start context (identity, principles, decisions, preferences, focus). |
-| Tool | `brain_remember(...)` | Save an encrypted, source-attributed, bi-temporal record (idempotent on `record_id`). |
-| Tool | `brain_correct(...)` | Non-destructively supersede an outdated record while preserving full history. |
-| Tool | `brain_recall(...)` | Search active truth by default; optional `include_history=True` or point-in-time `as_of`. |
-| Tool | `brain_trace(record_id)` | Trace full revision chain from original record to current truth. |
-| Tool | `brain_health()` | Verify encryption, capacity pressure, record counts, and vault SHA-256. |
+| Tool | `brain_startup(limit=12, include_shared=True)` | Bounded session-start context (private + optional shared Crew Commons). |
+| Tool | `brain_remember(..., scope="private")` | Save an encrypted, source-attributed, bi-temporal record (`private` or `crew`, secret-screened). |
+| Tool | `brain_correct(..., scope="private")` | Non-destructively supersede an outdated record while preserving full history. |
+| Tool | `brain_recall(..., scope="both", include_archived=False)` | Okapi BM25 + optional semantic RRF search across active truth, point-in-time `as_of`, or cold archive. |
+| Tool | `brain_trace(record_id, scope="both")` | Trace full revision chain across hot + encrypted cold archive. |
+| Tool | `brain_health()` | Verify encryption, hot/cold record counts, Crew Commons status, and vault SHA-256. |
+| Tool | `steward_preview(completed_ttl_days=14, superseded_grace_days=7, scope="private")` | Dry-run Memory Steward compaction plan with deterministic `plan_hash` (protects identity, decisions, principles, preferences). |
+| Tool | `steward_apply(..., expected_plan_hash=..., scope="private")` | Non-destructively move expired completed/superseded clutter from hot vault into encrypted cold archive (`vault.cold.enc.json`). |
+| Tool | `steward_undo(steward_id=None, scope="private")` | Atomically restore the latest (or specified `steward_id`) cold-compaction batch back to the hot vault. |
 | Resource | `brain://status` | Read-only vault health summary. |
 | Resource | `brain://recent` | 10 most recent active records. |
 | Prompt | `session_handoff` | Reusable end-of-session memory hygiene template. |
@@ -124,6 +129,10 @@ fastmcp call src/forever_brain_mcp/server.py brain_health --json
 | `FOREVER_BRAIN_DIR` | `~/.forever-brain/vault` | Private (`0700`) directory holding `vault.enc.json` and lockfile. |
 | `FOREVER_BRAIN_KEY_FILE` | `<FOREVER_BRAIN_DIR>/vault.key` | Base64 encoding of 32 random bytes in an owner-private file. The default key is generated for a new vault. Provision any external key in advance. |
 | `FOREVER_BRAIN_PASSPHRASE` | *(unset)* | Optional passphrase (PBKDF2-HMAC-SHA256, 200k iterations) instead of a keyfile. |
+| `FOREVER_BRAIN_SHARED_DIR` | *(unset)* | Optional distinct `0700` directory enabling Two-Ring `scope="crew"` shared memory. |
+| `FOREVER_BRAIN_SHARED_KEY_FILE` | `<FOREVER_BRAIN_SHARED_DIR>/vault.key` | Optional external keyfile for the shared `crew` ring. |
+| `FOREVER_BRAIN_SHARED_PASSPHRASE` | *(unset)* | Optional passphrase for the shared `crew` ring. |
+| `FOREVER_BRAIN_ACTOR` | `agent` | Attribution handle recorded as `author` on shared `scope="crew"` writes. |
 
 ## Recovery and local access
 

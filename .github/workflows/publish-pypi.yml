@@ -78,10 +78,21 @@ jobs:
                   async with Client(transport) as client:
                       tools = await client.list_tools()
                       names = {t.name for t in tools}
-                      assert names == {"brain_health", "brain_correct", "brain_recall",
-                                       "brain_remember", "brain_trace", "brain_startup"}
+                      assert names == {
+                          "brain_health",
+                          "brain_correct",
+                          "brain_recall",
+                          "brain_remember",
+                          "brain_trace",
+                          "brain_startup",
+                          "steward_preview",
+                          "steward_apply",
+                          "steward_undo",
+                      }
                       res = await client.call_tool("brain_health", {})
                       assert res.data["status"] == "ok", f"Unexpected health: {res.data}"
+                      prev = await client.call_tool("steward_preview", {})
+                      assert prev.data["destructive_deletes"] == 0, f"Unexpected preview: {prev.data}"
                       print("RELEASE WHEEL SMOKE PASSED:", sorted(names))
 
           asyncio.run(smoke())

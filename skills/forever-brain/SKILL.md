@@ -7,18 +7,20 @@ description: Use Forever Brain MCP for local-first, AES-256-GCM encrypted, sourc
 
 You have access to the **Forever Brain MCP** server (`forever-brain-mcp`), a local-first, encrypted, bi-temporal memory vault. Use it to maintain sharp, high-signal continuity across sessions without polluting memory with junk.
 
-## Configure a stdio MCP client
+## Quick Setup (Any MCP Client)
 
-After version 0.1.1 is available on PyPI, configure the client to launch `uvx` with the argument `forever-brain-mcp==0.1.1`. Clients that use the `mcpServers` JSON format can use this example.
+Run over stdio with `uvx` (or install from source for the latest `main` build):
 
 ```json
 {
   "mcpServers": {
     "forever-brain": {
       "command": "uvx",
-      "args": ["forever-brain-mcp==0.1.1"],
+      "args": ["--from", "git+https://github.com/NextArkDAO/forever-brain-mcp", "forever-brain-mcp"],
       "env": {
-        "FOREVER_BRAIN_DIR": "~/.forever-brain/vault"
+        "FOREVER_BRAIN_DIR": "~/.forever-brain/vault",
+        "FOREVER_BRAIN_SHARED_DIR": "~/.forever-brain/crew-commons",
+        "FOREVER_BRAIN_ACTOR": "agent.primary"
       }
     }
   }
@@ -39,8 +41,8 @@ Call `brain_startup(limit=12)` at the beginning of a session before asking the u
 ### 2. Recall Active Truth Before Guessing
 When a question touches prior decisions, project setup, or user preferences, call `brain_recall(query=...)`:
 - Default recall returns **only active, non-superseded truth** (no stale ghosts).
-- Use `as_of="YYYY-MM-DDTHH:MM:SSZ"` to recall what had been recorded by that time.
-- Use `brain_recall(query=..., include_history=True)` or `brain_trace(record_id)` only when you explicitly need the revision chain.
+- Use `as_of="YYYY-MM-DDTHH:MM:SSZ"` for point-in-time historical audits.
+- Use `include_history=True` or `brain_trace(record_id)` only when you explicitly need the revision chain.
 
 ### 3. Correct — Never Duplicate — Changed Facts
 When a decision, deadline, preference, or architecture changes:
@@ -62,7 +64,13 @@ A junky memory is as harmful as no memory. Follow these strict boundaries:
 - API keys, passwords, bearer tokens, private keys, or sensitive credentials.
 - Unverified speculation or guesses presented as confirmed facts.
 
-### 5. End-of-Session Hygiene
+### 5. Two-Ring Privacy (`private` vs `crew`)
+- Keep 1-on-1 personal nuances, drafts, and agent-specific notes in `scope="private"` (default).
+- Promote cross-agent team standing rules, shared project milestones, and non-secret architectural decisions to `scope="crew"` when `FOREVER_BRAIN_SHARED_DIR` is configured.
+- Secrets (API keys, bearer tokens, private keys) are automatically rejected across both rings.
+
+### 6. End-of-Session Hygiene & Memory Steward
 Before wrapping up a multi-step session, review what actually changed:
 1. Save or `brain_correct` any newly confirmed decisions or preferences with clear `source` attribution and `event_at` timestamp.
-2. Call `brain_health()` periodically to check record counts, encryption status, and vault capacity pressure.
+2. Call `brain_health()` periodically to check record counts, cold-archive counts, encryption status, and vault capacity pressure.
+3. When completed operational tasks (`status="completed"`) or older superseded revisions accumulate in hot startup context, run `steward_preview()`, review candidates (standing identity/decisions/preferences/principles are always protected), and compact non-destructively into the encrypted cold archive via `steward_apply(expected_plan_hash=...)`. Use `steward_undo(steward_id=...)` if any cold-archived record needs to return to hot startup.

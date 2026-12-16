@@ -171,6 +171,9 @@ def test_fastmcp_server_end_to_end(tmp_path: Path, monkeypatch: pytest.MonkeyPat
                 "brain_recall",
                 "brain_trace",
                 "brain_health",
+                "steward_preview",
+                "steward_apply",
+                "steward_undo",
             }
 
             r1 = await client.call_tool(

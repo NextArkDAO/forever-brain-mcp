@@ -4,14 +4,14 @@ build-backend = "hatchling.build"
 
 [project]
 name = "forever-brain-mcp"
-version = "0.1.1"
-description = "Local-first, encrypted, source-attributed, bi-temporal memory MCP server for Hermes, Claude, Cursor, Codex, and Antigravity."
+version = "0.2.0"
+description = "Local-first, encrypted, source-attributed, bi-temporal memory MCP server with Memory Steward cold compaction, BM25 + semantic hybrid recall, and Two-Ring Crew Commons."
 readme = "README.md"
 requires-python = ">=3.11"
 license = "MIT"
 license-files = ["LICENSE"]
 authors = [{ name = "NextArk" }]
-keywords = ["mcp", "fastmcp", "hermes", "memory", "ai-agents", "forever-brain"]
+keywords = ["mcp", "fastmcp", "hermes", "memory", "memory-steward", "bm25", "ai-agents", "forever-brain"]
 classifiers = [
     "Development Status :: 4 - Beta",
     "Intended Audience :: Developers",
