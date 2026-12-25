@@ -50,8 +50,8 @@ forever-brain-mcp = "forever_brain_mcp.server:main"
 packages = ["src/forever_brain_mcp"]
 
 [tool.hatch.build.targets.sdist]
-include = ["/src", "/tests", "/README.md", "/LICENSE", "/pyproject.toml"]
-exclude = ["**/__pycache__", "**/*.pyc"]
+include = ["/src", "/tests", "/proofs", "/README.md", "/LICENSE", "/pyproject.toml"]
+exclude = ["**/__pycache__", "**/*.pyc", "proofs/.lake"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

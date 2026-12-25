@@ -1,0 +1,64 @@
+import hashlib
+from pathlib import Path
+import re
+
+REPO_ROOT = Path(__file__).resolve().parent.parent
+PROOFS_DIR = REPO_ROOT / "proofs"
+
+EXPECTED_PROOFS = {
+    "TwoRingIsolation.lean": (
+        "c6136db2cb6147aaafa177457300d452219227da0bfe06da9d7d801be43bb882",
+        "theorem two_ring_isolation_invariant",
+    ),
+    "BitemporalLineage.lean": (
+        "a705482cc0b691912a3f46b21118b082d4bf964f249b688d78c96b0dae27ae33",
+        "theorem bitemporal_non_destructive_supersession",
+    ),
+    "StewardReversibility.lean": (
+        "c86624220d170a54bb47d61d245ea866c97cba3eedd4fa85b1bf686f21190685",
+        "theorem steward_compaction_roundtrip_and_preservation",
+    ),
+}
+
+FORBIDDEN_PROOF_TOKENS = re.compile(r"\b(sorry|admit|axiom)\b")
+PRIVATE_LEAK_PATTERNS = [
+    re.compile(r"/Users/[A-Za-z0-9._-]+"),
+    re.compile(r"/home/[A-Za-z0-9._-]+"),
+    re.compile(r"\b192\.168\.\d{1,3}\.\d{1,3}\b"),
+    re.compile(r"\b10\.\d{1,3}\.\d{1,3}\.\d{1,3}\b"),
+]
+
+
+def test_lean4_proof_files_integrity_and_zero_sorry():
+    for filename, (expected_sha, theorem_decl) in EXPECTED_PROOFS.items():
+        path = PROOFS_DIR / filename
+        assert path.is_file(), f"Missing formal proof: {path}"
+        raw = path.read_bytes()
+        digest = hashlib.sha256(raw).hexdigest()
+        assert digest == expected_sha, f"SHA-256 mismatch for {filename}: {digest}"
+
+        text = raw.decode("utf-8")
+        assert theorem_decl in text, f"Missing main theorem {theorem_decl} in {filename}"
+        assert FORBIDDEN_PROOF_TOKENS.search(text) is None, f"Forbidden sorry/admit/axiom in {filename}"
+
+
+def test_lean4_project_metadata_and_no_private_leaks():
+    lakefile = PROOFS_DIR / "lakefile.lean"
+    toolchain = PROOFS_DIR / "lean-toolchain"
+    readme = PROOFS_DIR / "README.md"
+
+    assert lakefile.is_file()
+    assert toolchain.is_file()
+    assert readme.is_file()
+
+    lake_text = lakefile.read_text(encoding="utf-8")
+    for mod in ("TwoRingIsolation", "BitemporalLineage", "StewardReversibility"):
+        assert mod in lake_text
+
+    assert toolchain.read_text(encoding="utf-8").strip() == "leanprover/lean4:v4.35.0"
+
+    for path in PROOFS_DIR.iterdir():
+        if path.is_file():
+            content = path.read_text(encoding="utf-8")
+            for pattern in PRIVATE_LEAK_PATTERNS:
+                assert pattern.search(content) is None, f"Private pattern {pattern} leaked in {path.name}"

@@ -122,6 +122,20 @@ fastmcp call src/forever_brain_mcp/server.py brain_health --json
 
 ---
 
+## Formal Verification (Lean 4)
+
+Forever Brain's three core architectural invariants are formally modeled and machine-checked in Lean 4 (`leanprover/lean4:v4.35.0`, zero `sorry`, standard axioms only, zero Mathlib dependencies) under [`proofs/`](./proofs/README.md):
+
+| Module | Theorem | Axioms | Guarantee |
+|---|---|---|---|
+| [`proofs/TwoRingIsolation.lean`](./proofs/TwoRingIsolation.lean) | `ForeverBrain.two_ring_isolation_invariant` | `[propext]` | Any finite trace of Ring 2 (untrusted) operations leaves `ring1Store` and `authority` invariant, even when `ownerVerified` is spoofed. |
+| [`proofs/BitemporalLineage.lean`](./proofs/BitemporalLineage.lean) | `ForeverBrain.Bitemporal.bitemporal_non_destructive_supersession` | `[propext, Quot.sound]` | Any finite trace of `remember` / `correct` operations preserves acyclic supersession lineage, monotonic IDs/clocks, and every historical record's immutable payload. |
+| [`proofs/StewardReversibility.lean`](./proofs/StewardReversibility.lean) | `ForeverBrain.Steward.steward_compaction_roundtrip_and_preservation` | `[propext, Quot.sound]` | `stewardUndo (stewardApply s)` restores exact `cold` stack, `nextRun`, record set, and per-record multiplicity while never evicting pinned entries. |
+
+Reproduce locally with `cd proofs && lake build`. Public field receipts and interactive architecture walkthrough: [nextarkdao.com/receipts/](https://nextarkdao.com/receipts/) and [nextarkdao.com/soul/](https://nextarkdao.com/soul/).
+
+---
+
 ## Environment Variables
 
 | Variable | Default | Description |
