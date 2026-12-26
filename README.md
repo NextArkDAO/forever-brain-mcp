@@ -124,15 +124,32 @@ fastmcp call src/forever_brain_mcp/server.py brain_health --json
 
 ## Formal Verification (Lean 4)
 
-Forever Brain's three core architectural invariants are formally modeled and machine-checked in Lean 4 (`leanprover/lean4:v4.35.0`, zero `sorry`, standard axioms only, zero Mathlib dependencies) under [`proofs/`](./proofs/README.md):
+Forever Brain's four core architectural invariants are formally modeled and machine-checked in Lean 4 (`leanprover/lean4:v4.35.0`, zero `sorry`, standard axioms only, zero Mathlib dependencies) under [`proofs/`](./proofs/README.md):
 
 | Module | Theorem | Axioms | Guarantee |
 |---|---|---|---|
 | [`proofs/TwoRingIsolation.lean`](./proofs/TwoRingIsolation.lean) | `ForeverBrain.two_ring_isolation_invariant` | `[propext]` | Any finite trace of Ring 2 (untrusted) operations leaves `ring1Store` and `authority` invariant, even when `ownerVerified` is spoofed. |
 | [`proofs/BitemporalLineage.lean`](./proofs/BitemporalLineage.lean) | `ForeverBrain.Bitemporal.bitemporal_non_destructive_supersession` | `[propext, Quot.sound]` | Any finite trace of `remember` / `correct` operations preserves acyclic supersession lineage, monotonic IDs/clocks, and every historical record's immutable payload. |
 | [`proofs/StewardReversibility.lean`](./proofs/StewardReversibility.lean) | `ForeverBrain.Steward.steward_compaction_roundtrip_and_preservation` | `[propext, Quot.sound]` | `stewardUndo (stewardApply s)` restores exact `cold` stack, `nextRun`, record set, and per-record multiplicity while never evicting pinned entries. |
+| [`proofs/ThreeRingIsolation.lean`](./proofs/ThreeRingIsolation.lean) | `ForeverBrain.three_ring_isolation_invariant` | `[propext]` | Ring 3 external world cartridges & web cache can never read Ring 1 or mutate Ring 1 / Ring 2 (Local House Map), even under spoofed `ownerVerified`. |
 
 Reproduce locally with `cd proofs && lake build`. Public field receipts and interactive architecture walkthrough: [nextarkdao.com/receipts/](https://nextarkdao.com/receipts/) and [nextarkdao.com/soul/](https://nextarkdao.com/soul/).
+
+---
+
+## Forever Brain Ring 3 — Swappable World Cartridges & Local House Map (`ring3/`)
+
+Under [`ring3/`](./ring3/README.md), Forever Brain extends the same local-first memory blueprint with **Ring 2 (Local House Map)** and **Ring 3 (Swappable `.fbpack` SQLite FTS5 World Cartridges + Bitemporal Cache)** — zero external Python dependencies, optional local `EmbeddingGemma 2` reranking, and `$0.00` cloud API cost.
+
+**Full `N = 1,000` Official `google/simpleqa-verified` Marathon (Apple M5, Meta `Muse Glimmer 1.5` 30B, 100% blind, `$0.00` spend):**
+- **Accuracy:** `7.2%` → **`39.4%`** (`5.47x` jump, `+32.2 pts`)
+- **Hallucinations:** `31.2%` (`312` lies) → **`1.5%`** (`15` lies, **`-95.2%`**)
+- **Precision Given Attempted:** `18.8%` → **`96.3%`** (`394 / 409`)
+- **SimpleQA F-Score:** `10.4` → **`55.9`** (`5.38x`)
+- **Avg Latency:** `4,287 ms` → **`4,259 ms`** (`28 ms` faster than bare)
+- **Simulated 100-Day Break-It Soak (`10,140` ops):** `17 → 0` disk I/O crashes, `49 → 0` prompt-injection leaks, `17.1 ms → 4.5 ms` Day-100 median latency, `0 / 100` Ring 1 leaks.
+
+See [`ring3/README.md`](./ring3/README.md) for the charts, raw JSON receipts, and reproducible commands.
 
 ---
 

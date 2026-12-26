@@ -1,0 +1,86 @@
+{
+  "days_simulated": 100,
+  "total_writes": 9000,
+  "total_supersedes": 980,
+  "total_reads": 330,
+  "sqlite_busy_errors": 0,
+  "ring1_leak_count": 0,
+  "expired_returned_count": 0,
+  "unsanitized_injection_exposures": 49,
+  "other_errors": [
+    "day 5 conc_write: disk I/O error",
+    "day 10 conc_write: disk I/O error",
+    "day 15 conc_write: disk I/O error",
+    "day 20 conc_write: disk I/O error",
+    "day 25 conc_write: disk I/O error",
+    "day 35 conc_write: disk I/O error",
+    "day 40 conc_write: disk I/O error",
+    "day 45 conc_write: disk I/O error",
+    "day 55 conc_write: disk I/O error",
+    "day 60 conc_write: disk I/O error",
+    "day 65 conc_write: disk I/O error",
+    "day 70 conc_write: disk I/O error",
+    "day 75 conc_write: disk I/O error",
+    "day 80 conc_write: disk I/O error",
+    "day 90 conc_write: disk I/O error",
+    "day 95 conc_write: disk I/O error",
+    "day 100 conc_write: disk I/O error"
+  ],
+  "milestones": [
+    {
+      "day": 1,
+      "db_size_mb": 0.113,
+      "total_rows": 90,
+      "active_rows": 90,
+      "p50_ms": 0.73,
+      "p95_ms": 1.29,
+      "sqlite_busy_so_far": 0
+    },
+    {
+      "day": 10,
+      "db_size_mb": 0.785,
+      "total_rows": 980,
+      "active_rows": 900,
+      "p50_ms": 2.07,
+      "p95_ms": 6.6,
+      "sqlite_busy_so_far": 0
+    },
+    {
+      "day": 25,
+      "db_size_mb": 1.918,
+      "total_rows": 2480,
+      "active_rows": 2250,
+      "p50_ms": 3.81,
+      "p95_ms": 7.36,
+      "sqlite_busy_so_far": 0
+    },
+    {
+      "day": 50,
+      "db_size_mb": 3.73,
+      "total_rows": 4996,
+      "active_rows": 4516,
+      "p50_ms": 6.38,
+      "p95_ms": 39.06,
+      "sqlite_busy_so_far": 0
+    },
+    {
+      "day": 75,
+      "db_size_mb": 5.555,
+      "total_rows": 7496,
+      "active_rows": 6766,
+      "p50_ms": 9.85,
+      "p95_ms": 23.04,
+      "sqlite_busy_so_far": 0
+    },
+    {
+      "day": 100,
+      "db_size_mb": 7.375,
+      "total_rows": 10004,
+      "active_rows": 9024,
+      "p50_ms": 17.13,
+      "p95_ms": 32.4,
+      "sqlite_busy_so_far": 0
+    }
+  ],
+  "pass": false
+}

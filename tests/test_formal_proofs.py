@@ -18,6 +18,10 @@ EXPECTED_PROOFS = {
         "c86624220d170a54bb47d61d245ea866c97cba3eedd4fa85b1bf686f21190685",
         "theorem steward_compaction_roundtrip_and_preservation",
     ),
+    "ThreeRingIsolation.lean": (
+        "461915dbb3862e00b04e6d88784ba6ae99b779e5fde3d5bdf6d420cdf2c15566",
+        "theorem three_ring_isolation_invariant",
+    ),
 }
 
 FORBIDDEN_PROOF_TOKENS = re.compile(r"\b(sorry|admit|axiom)\b")
@@ -52,7 +56,7 @@ def test_lean4_project_metadata_and_no_private_leaks():
     assert readme.is_file()
 
     lake_text = lakefile.read_text(encoding="utf-8")
-    for mod in ("TwoRingIsolation", "BitemporalLineage", "StewardReversibility"):
+    for mod in ("TwoRingIsolation", "BitemporalLineage", "StewardReversibility", "ThreeRingIsolation"):
         assert mod in lake_text
 
     assert toolchain.read_text(encoding="utf-8").strip() == "leanprover/lean4:v4.35.0"
