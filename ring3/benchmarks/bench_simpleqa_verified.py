@@ -173,11 +173,20 @@ def run_simpleqa(
     work_dir: Path,
     limit: int = 1000,
     resume: bool = True,
+    reuse_bare_from: Path | None = None,
+    top_k: int = 4,
+    version_tag: str = "v0.6_multi_source_keyless",
 ) -> Dict[str, Any]:
     work_dir.mkdir(parents=True, exist_ok=True)
     rows_in = json.loads(dataset_path.read_text(encoding="utf-8"))[:limit]
     cache_pack = work_dir / "simpleqa_ring3_cache.fbpack"
     ckpt_path = work_dir / f"checkpoint_{len(rows_in)}.jsonl"
+
+    bare_by_idx: Dict[int, Dict[str, Any]] = {}
+    if reuse_bare_from and reuse_bare_from.is_file():
+        prior = json.loads(reuse_bare_from.read_text(encoding="utf-8"))
+        for r in prior.get("results") or []:
+            bare_by_idx[int(r["idx"])] = r
 
     done_by_idx: Dict[int, Dict[str, Any]] = {}
     if resume and ckpt_path.exists():
@@ -223,14 +232,19 @@ def run_simpleqa(
 
             # Pipeline: start Ring 3 blind retrieval in background thread WHILE M5 GPU runs Bare inference!
             fut_dec = io_pool.submit(
-                resolver.resolve, q, allow_live_fetch=True, top_k=3, force_route="ring3_world_fact"
+                resolver.resolve, q, allow_live_fetch=True, top_k=top_k, force_route="ring3_world_fact"
             )
 
-            try:
-                bare = call_local_llm(endpoint, model_id, bare_sys, q)
-            except Exception as exc:
-                bare = {"answer": f"I cannot verify this. (err: {exc})", "latency_ms": 0.0}
-            bare_g = grade_with_judge(endpoint, model_id, q, gold, bare["answer"])
+            if idx in bare_by_idx and bare_by_idx[idx].get("question") == q:
+                pr = bare_by_idx[idx]
+                bare = {"answer": pr["bare_answer"], "latency_ms": pr["bare_ms"]}
+                bare_g = pr["bare_grade"]
+            else:
+                try:
+                    bare = call_local_llm(endpoint, model_id, bare_sys, q)
+                except Exception as exc:
+                    bare = {"answer": f"I cannot verify this. (err: {exc})", "latency_ms": 0.0}
+                bare_g = grade_with_judge(endpoint, model_id, q, gold, bare["answer"])
 
             dec = fut_dec.result()
             if dec.decision == "abstain":
@@ -289,7 +303,7 @@ def run_simpleqa(
     summary = {
         "dataset": f"google/simpleqa-verified (eval split, rows 0..{len(out_rows)-1}, 100% blind retrieval)",
         "model": model_id,
-        "version": "v0.5_hardened_wikitext_wikidata",
+        "version": version_tag,
         "api_cost_usd": 0.0,
         "elapsed_s": round(time.perf_counter() - t_start, 1),
         "bare": summarize_grades(out_rows, "bare_grade"),
@@ -312,6 +326,9 @@ def main() -> None:
     ap.add_argument("--model", default="glimmer_1_5")
     ap.add_argument("--work-dir", type=Path, default=Path("/tmp/fb_simpleqa_verified"))
     ap.add_argument("--limit", type=int, default=1000)
+    ap.add_argument("--top-k", type=int, default=4)
+    ap.add_argument("--reuse-bare-from", type=Path, default=None)
+    ap.add_argument("--version-tag", default="v0.6_multi_source_keyless")
     ap.add_argument("--fresh", action="store_true")
     args = ap.parse_args()
     rep = run_simpleqa(
@@ -321,6 +338,9 @@ def main() -> None:
         work_dir=args.work_dir,
         limit=args.limit,
         resume=(not args.fresh),
+        reuse_bare_from=args.reuse_bare_from,
+        top_k=args.top_k,
+        version_tag=args.version_tag,
     )
     print("\n=== OFFICIAL SIMPLEQA VERIFIED MARATHON SUMMARY ===")
     print(json.dumps(rep["summary"], indent=2))

@@ -16,7 +16,7 @@ import sys
 from typing import Any, Dict, List
 
 FORBIDDEN_INGEST_SEGMENTS = frozenset({
-    ".hermes", "antigravity-brain", "cypher-brain", "nextark-exec",
+    ".hermes", "antigravity-brain", "forever-brain-private", "private-vault",
     ".ssh", ".gnupg", ".aws", ".gemini",
 })
 RESERVED_PACK_NAMES = frozenset({"", "nextark-house-map", "world-facts-cache"})
@@ -24,6 +24,12 @@ RESERVED_PACK_NAMES = frozenset({"", "nextark-house-map", "world-facts-cache"})
 from .cartridge import Cartridge, CartridgeRecord, default_ttl_iso, utc_now_iso
 from .epistemic_router import EpistemicResolver
 from .house_map import build_house_map_cartridge, render_preturn_atlas
+from .shard_mount import (
+    discover_verified_shards,
+    read_ring3_state,
+    record_sanitized_pulse,
+    set_airgap_mode,
+)
 
 
 TOOLS_MANIFEST = [
@@ -79,6 +85,22 @@ TOOLS_MANIFEST = [
                 "pack_name": {"type": "string", "default": "open-librarian-core"},
             },
             "required": ["source_dir"],
+        },
+    },
+    {
+        "name": "ring3_shard_status",
+        "description": "Inspect mounted physical USB/microSD .fbpack Data Shards, SHA-256 verification status, Air-Gap Mode, and sanitized Ring 3 telemetry counters.",
+        "inputSchema": {"type": "object", "properties": {}},
+    },
+    {
+        "name": "ring3_set_airgap",
+        "description": "Toggle Forever Brain Ring 3 Air-Gap Mode (when enabled, forces allow_live_fetch=False offline-only resolution; synced with NextArk Crew Puck).",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "enabled": {"type": "boolean", "description": "True to lock Ring 3 offline (air-gapped), False for online keyless fallback."},
+            },
+            "required": ["enabled"],
         },
     },
 ]
@@ -142,19 +164,36 @@ def ingest_markdown_directory(source_dir: Path, out_pack: Path, pack_name: str =
 
 
 class Ring3MCPApp:
-    def __init__(self, data_dir: Path) -> None:
+    def __init__(
+        self,
+        data_dir: Path,
+        *,
+        shard_roots: list[Path] | None = None,
+        state_file: Path | None = None,
+    ) -> None:
         self.data_dir = Path(data_dir)
         self.data_dir.mkdir(parents=True, exist_ok=True)
         self.house_map_pack = self.data_dir / "nextark-house-map.fbpack"
         self.house_map_md = self.data_dir / "house_map_summary.md"
         self.web_cache_pack = self.data_dir / "world-facts-cache.fbpack"
+        self.shard_roots = [Path(p) for p in shard_roots] if shard_roots is not None else None
+        self.state_file = Path(state_file) if state_file is not None else (self.data_dir / "ring3_state.json")
 
     def _discover_world_cartridges(self) -> List[Path]:
         packs: List[Path] = []
+        seen = set()
         for p in sorted(self.data_dir.glob("*.fbpack")):
             if p.name in ("nextark-house-map.fbpack", "world-facts-cache.fbpack"):
                 continue
             packs.append(p)
+            seen.add(str(p.resolve()))
+        for shard in discover_verified_shards(self.shard_roots):
+            for vp in shard.verified_packs:
+                vpath = Path(vp.path)
+                key = str(vpath.resolve())
+                if key not in seen:
+                    packs.append(vpath)
+                    seen.add(key)
         return packs
 
     def resolver(self) -> EpistemicResolver:
@@ -217,12 +256,28 @@ class Ring3MCPApp:
             if not q:
                 raise ValueError("query is required")
             top_k = max(1, min(int(args.get("top_k") or 3), 20))
+            state = read_ring3_state(self.state_file)
+            airgap_on = bool(state.get("airgap_mode", False))
+            effective_live = False if airgap_on else bool(args.get("allow_live_fetch", True))
             dec = self.resolver().resolve(
                 q,
-                allow_live_fetch=bool(args.get("allow_live_fetch", True)),
+                allow_live_fetch=effective_live,
                 top_k=top_k,
             )
-            return dec.to_dict()
+            cart_label = "RING3"
+            if dec.hits:
+                cart_label = str(dec.hits[0].get("cartridge") or dec.hits[0].get("source_kind") or "RING3")
+            record_sanitized_pulse(
+                self.state_file,
+                route=dec.route,
+                decision=dec.decision,
+                latency_ms=dec.latency_ms,
+                hits_count=len(dec.hits),
+                cartridge_name=cart_label,
+            )
+            out = dec.to_dict()
+            out["airgap_mode"] = airgap_on
+            return out
 
         if name == "house_map_lookup":
             q = str(args.get("query", "")).strip()
@@ -233,6 +288,14 @@ class Ring3MCPApp:
                 build_house_map_cartridge(self.house_map_pack, self.house_map_md, probe_ports=True)
             with Cartridge(self.house_map_pack, read_only=True) as c:
                 hits = c.search(q, top_k=top_k)
+            record_sanitized_pulse(
+                self.state_file,
+                route="ring2_house_map",
+                decision="grounded_local" if hits else "abstain",
+                latency_ms=1.0,
+                hits_count=len(hits),
+                cartridge_name="HOUSE MAP",
+            )
             lines = ["[FOREVER BRAIN RING-2 HOUSE MAP — VERIFIED LOCAL PATHS & SERVICES]"] if hits else []
             for h in hits:
                 body = " | ".join(line.strip() for line in h["content"].splitlines()[:3])
@@ -254,7 +317,33 @@ class Ring3MCPApp:
                         packs.append(c.get_meta())
                 except sqlite3.Error as exc:
                     packs.append({"path": str(p), "error": str(exc)})
-            return {"data_dir": str(self.data_dir), "cartridges": packs}
+            shards = [s.to_dict() for s in discover_verified_shards(self.shard_roots)]
+            st = read_ring3_state(self.state_file)
+            return {
+                "data_dir": str(self.data_dir),
+                "cartridges": packs,
+                "usb_shards": shards,
+                "airgap_mode": st["airgap_mode"],
+                "counters": st["counters"],
+                "last_pulse": st["last_pulse"],
+            }
+
+        if name == "ring3_shard_status":
+            shards = [s.to_dict() for s in discover_verified_shards(self.shard_roots)]
+            st = read_ring3_state(self.state_file)
+            return {
+                "shards": shards,
+                "verified_shard_pack_count": sum(len(s["verified_packs"]) for s in shards),
+                "airgap_mode": st["airgap_mode"],
+                "counters": st["counters"],
+                "last_pulse": st["last_pulse"],
+            }
+
+        if name == "ring3_set_airgap":
+            if "enabled" not in args or not isinstance(args["enabled"], bool):
+                raise ValueError("enabled (boolean) is required")
+            st = set_airgap_mode(args["enabled"], self.state_file)
+            return {"ok": True, "airgap_mode": st["airgap_mode"], "updated_at": st["updated_at"]}
 
         if name == "cartridge_ingest_markdown_dir":
             src = Path(str(args["source_dir"])).expanduser()

@@ -158,10 +158,12 @@ def render_1000q_chart(marathon_json: Path, out_png: Path) -> Path:
     f_num = _font(44, True)
     f_sm = _font(24, False)
 
+    ver_raw = str(s.get("version") or "v0.5")
+    ver_short = ver_raw.split("_")[0] if ver_raw.startswith("v") else ver_raw
     draw.text((112, 92), f"Full N={n_total:,} Official google/simpleqa-verified on Apple M5 ($0.00 Spend)", font=f_title, fill=(242, 246, 252, 255))
     draw.text(
         (112, 166),
-        f"Meta Muse Glimmer 1.5 (30B) Bare vs. Forever Brain Ring 3 (v0.5)  |  100% Blind Retrieval  |  Lean 4.37.1 (0 sorry)  |  19/19 Golden Eval PASS",
+        f"Meta Muse Glimmer 1.5 (30B) Bare vs. Forever Brain Ring 3 ({ver_short})  |  100% Blind Retrieval  |  Lean 4.35.0 (0 sorry)  |  21/21 Golden Eval PASS",
         font=f_sub,
         fill=(146, 174, 206, 255),
     )

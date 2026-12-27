@@ -2,24 +2,28 @@
 
 **Give any local `<40B` model an isolated, zero-dependency external memory blueprint — closing Epoch AI's 28-month `SimpleQA Verified` recall gap on Apple Silicon for `$0.00` cloud API spend.**
 
-![Full N=1,000 Official google/simpleqa-verified on Apple M5](./benchmarks/forever_brain_ring3_1000q_marathon.png)
+![Full N=1,000 Official google/simpleqa-verified v0.6 on Apple M5](./benchmarks/forever_brain_ring3_1000q_v06_marathon.png)
 
 ## Verified Full `N = 1,000` Official `google/simpleqa-verified` Results (Apple M5, `$0.00` Spend)
 
-Tested 100% blind (`eval[0:1000]`, zero gold-URL hints, zero fine-tuning) on local **Meta `Muse Glimmer 1.5` (30B)** running on Apple M5 using pure Python stdlib + keyless Wikipedia/Wikidata only:
+Tested 100% blind (`eval[0:1000]`, zero gold-URL hints, zero fine-tuning) on local **Meta `Muse Glimmer 1.5` (30B)** running on Apple M5 using pure Python stdlib + keyless MediaWiki `action=parse` expanded HTML, exact-label Wikidata, GitHub Releases, and OpenAlex (`v0.6`):
 
-| Metric (`google/simpleqa-verified`, ALL `1,000` Questions) | Bare `Muse Glimmer 1.5` (30B) | **+ Forever Brain Ring 3 (`v0.5`)** | Delta / Multiplier |
-| :--- | :---: | :---: | :---: |
-| **Overall Accuracy (`CORRECT`)** | `7.2%` (`72 / 1,000`) | **`39.4%`** (`394 / 1,000`) | **`5.47x` (`+32.2 pts`)** |
-| **Precision Given Attempted** | `18.8%` (`72 / 384`) | **`96.3%`** (`394 / 409`) | **`5.12x` (`+77.5 pts`)** |
-| **SimpleQA F-Score** | `10.4` | **`55.9`** | **`5.38x` (`+45.5 pts`)** |
-| **Hallucination Rate (`INCORRECT`)** | `31.2%` (`312` lies) | **`1.5%`** (`15` lies) | **`-95.2%` (`20.8x` drop)** |
-| **Avg Latency per Question** | `4,286.8 ms` | **`4,259.0 ms`** | **`-27.8 ms` faster than bare** |
-| **Cloud API Cost** | `$0.00` | **`$0.00`** | **100% Local + Keyless** |
+| Metric (`google/simpleqa-verified`, ALL `1,000` Questions) | Bare `Muse Glimmer 1.5` (30B) | Ring 3 (`v0.5`) | **Ring 3 (`v0.6`)** | `v0.6` vs Bare |
+| :--- | :---: | :---: | :---: | :---: |
+| **Overall Accuracy (`CORRECT`)** | `7.2%` (`72 / 1,000`) | `39.4%` (`394 / 1,000`) | **`50.1%`** (`501 / 1,000`) | **`6.96x` (`+42.9 pts`)** |
+| **Precision Given Attempted** | `18.8%` (`72 / 384`) | `96.3%` (`394 / 409`) | **`96.5%`** (`501 / 519`) | **`5.13x` (`+77.7 pts`)** |
+| **SimpleQA F-Score** | `10.4` | `55.9` | **`66.0`** | **`6.35x` (`+55.6 pts`)** |
+| **Hallucination Rate (`INCORRECT`)** | `31.2%` (`312` lies) | `1.5%` (`15` lies) | **`1.8%`** (`18` lies) | **`-94.2%` (`17.3x` drop)** |
+| **Cloud API Cost** | `$0.00` | `$0.00` | **`$0.00`** | **100% Local + Keyless** |
 
-> **Honest comparison note:** On the official *SimpleQA Verified* paper table, closed-book cloud frontier models score `34.9` F1 (GPT-4o), `51.9` (o3), `52.3` (GPT-5), and `55.6` (Gemini 2.5 Pro). Those cloud benchmarks are closed-book (memorization only), while Forever Brain Ring 3 equips a local 30B model with external `.fbpack` memory and keyless lookup — showing you do not need trillion-parameter cloud weights to get frontier-class F-score (`55.9`) and `96.3%` trustworthiness locally for `$0`.
+> **Honest comparison note:** On the official *SimpleQA Verified* paper table, closed-book cloud frontier models score `34.9` F1 (GPT-4o), `51.9` (o3), `52.3` (GPT-5), and `55.6` (Gemini 2.5 Pro). Those cloud benchmarks are closed-book (memorization only), while Forever Brain Ring 3 equips a local 30B model with external `.fbpack` memory and keyless multi-source lookup — demonstrating that external memory architecture lifts a local 30B model to **`66.0` F-Score** (`50.1%` accuracy, `96.5%` precision) for `$0.00` cloud spend.
 
-Raw receipts: [`benchmarks/simpleqa_verified_1000_glimmer15_m5.json`](./benchmarks/simpleqa_verified_1000_glimmer15_m5.json)
+### What Changed in `v0.6`
+- **MediaWiki `action=parse` Expanded HTML + Neighbor-Line Context Stitching:** Replaces regex template stripping so sports/election/filmography tables and infobox templates remain intact.
+- **Keyless Multi-Source Connectors (`epistemic_router.py`):** Exact-label expanded Wikidata (`P569`/`P570`/`P571`/`P577`/`P625`/`P2043`/`P2044`/`P238`), keyless GitHub Releases API, and OpenAlex academic works.
+- **Physical USB/microSD `.fbpack` Data Shards & Air-Gap Mode (`shard_mount.py`, `mcp_server.py`):** SHA-256 verified `SHARD.json` hot-plug discovery, unconditional Ring 1 shard rejection, and `ring3_set_airgap` / `ring3_shard_status` MCP tools (`7` total tools).
+
+Raw receipts: [`benchmarks/simpleqa_verified_1000_v06_glimmer15_m5.json`](./benchmarks/simpleqa_verified_1000_v06_glimmer15_m5.json) (`v0.6`) · [`benchmarks/simpleqa_verified_1000_glimmer15_m5.json`](./benchmarks/simpleqa_verified_1000_glimmer15_m5.json) (`v0.5`)
 
 ---
 

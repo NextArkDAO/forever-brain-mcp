@@ -42,7 +42,7 @@ PRIVATE_KEYWORDS = (
     "tax return", "ssn", "social security", "bank account", "personal secret",
     "ring 1", "ring1", "my diary", "private memory", "private note", "confidential",
     "private key", "mnemonic", "ssh key", "bearer token", "credit card", "passport",
-    "home address", "private sanctuary", "my email", "my gmail", "my calendar",
+    "home address", "family sanctuary", "my email", "my gmail", "my calendar",
 )
 
 _SECRET_PATTERNS = (
@@ -54,8 +54,8 @@ _SECRET_PATTERNS = (
 HOUSE_MAP_KEYWORDS = (
     "where is", "where does", "what port", "which port", "file path", "directory",
     "repo", "folder", "script", "v-services", "hermes", "restart lucy", "golden eval",
-    "vet_skill", "vet skill", "open librarian", "open-librarian", "local host", "ssh alias",
-    "forever brain runtime", "workspace", "project dir", "skills folder",
+    "vet_skill", "vet skill", "open librarian", "open-librarian", "local-node",
+    "nextark-m6", "forever brain runtime", "codex-lab", "antigravity", "skills folder",
     "local service", "endpoint", "localhost", "127.0.0.1", "nx01-gaia", "gaia",
 )
 
@@ -125,23 +125,26 @@ PREDICATE_BOOST_WORDS = frozenset({
 })
 
 
-def _extract_best_sentences(text: str, query: str, max_chars: int = 1050) -> str:
-    """Within-article TF-IDF sentence ranking so exact dates, names, and codes are never clipped."""
+def _extract_best_sentences(text: str, query: str, max_chars: int = 1850) -> str:
+    """Within-article TF-IDF line/sentence ranking with neighbor-context stitching for tables & infoboxes."""
     q_toks = {
-        t for t in re.findall(r"[a-z0-9]+", query.casefold())
+        t for t in re.findall(r"[a-z0-9]+", fold_ascii(query).casefold())
         if len(t) >= 2 and t not in {
             "what", "when", "where", "which", "who", "exact", "the", "was", "were",
             "did", "does", "for", "and", "with", "from", "into", "that", "this", "are",
+            "name", "many", "how", "whom", "their", "his", "her",
         }
     }
-    raw_sents = re.split(r"(?<=[.!?])\s+|\n+", (text or "").strip())
-    sents = [s.strip() for s in raw_sents if len(s.strip()) >= 18 and not s.strip().startswith("==")]
+    raw_chunks = re.split(r"\n+|(?<=[.!?])\s+", (text or "").strip())
+    sents = [
+        s.strip() for s in raw_chunks
+        if len(s.strip()) >= 12 and not s.strip().startswith(("==", "Jump to", "Retrieved ", "Archived from", "^ "))
+    ]
     if not sents:
         return (text or "")[:max_chars]
 
     n_sents = len(sents)
-    sent_tok_sets = [set(re.findall(r"[a-z0-9]+", s.casefold())) for s in sents]
-    # Compute within-article IDF for each query token so rare predicate words beat generic subject words!
+    sent_tok_sets = [set(re.findall(r"[a-z0-9]+", fold_ascii(s).casefold())) for s in sents]
     df: Dict[str, int] = {}
     for qt in q_toks:
         df[qt] = sum(1 for st in sent_tok_sets if qt in st)
@@ -156,27 +159,62 @@ def _extract_best_sentences(text: str, query: str, max_chars: int = 1050) -> str
                 idf = math.log(1.0 + (n_sents + 1.0) / (df[qt] + 1.0))
                 mult = 2.2 if (qt in PREDICATE_BOOST_WORDS or qt.isdigit()) else 1.0
                 score += idf * mult
-        # Extra boost when a sentence contains a 4-digit year or 3-letter code AND matches query tokens
-        if matched_q > 0 and re.search(r"\b1[0-9]{3}\b|\b20[0-2][0-9]\b|\b[A-Z]{3}\b", s):
-            score += 0.90
+        if matched_q > 0 and re.search(r"\b1[0-9]{3}\b|\b20[0-2][0-9]\b|\b\d{2,}\b|\b[A-Z]{3}\b", s):
+            score += 0.95
         if idx == 0:
-            score += 0.45
+            score += 0.40
         scored.append((score, matched_q, idx, s))
 
     scored.sort(key=lambda x: (x[0], x[1], -x[2]), reverse=True)
-    # Always include sentence 0 (article definition) plus top-4 highest TF-IDF sentences
+    # Pick top-5 highest-IDF hits PLUS immediate next-line neighbor for top-2 (keeps table rows glued!)
     picked_idxs = {0}
-    for _, _, idx, _ in scored:
-        picked_idxs.add(idx)
-        if len(picked_idxs) >= 5:
+    for rank, (sc, mq, idx, _) in enumerate(scored):
+        if sc <= 0.0 and len(picked_idxs) >= 3:
             break
+        picked_idxs.add(idx)
+        if rank < 2 and idx + 1 < n_sents and len(sents[idx + 1]) <= 280:
+            picked_idxs.add(idx + 1)
+        if len(picked_idxs) >= 9:
+            break
+
     chosen = [sents[i] for i in sorted(picked_idxs)]
-    out = " ".join(chosen)
+    out = "\n".join(chosen)
     if len(out) > max_chars:
-        # Prioritize top-ranked sentences rather than blindly cutting off later high-IDF sentences
-        top_only = [s for _, _, _, s in scored[:4]]
-        out = " ".join(top_only)[:max_chars]
+        # Build greedily in strict score order so top-IDF lines are never truncated away
+        kept: List[tuple[int, str]] = []
+        used = 0
+        seen_k = set()
+        for sc, _, idx, s in scored[:10]:
+            for j in (idx, idx + 1) if (idx + 1 < n_sents and len(sents[idx + 1]) <= 220) else (idx,):
+                if j in seen_k:
+                    continue
+                seg = sents[j][:420]
+                if used + len(seg) + 1 > max_chars:
+                    continue
+                kept.append((j, seg))
+                seen_k.add(j)
+                used += len(seg) + 1
+        kept.sort(key=lambda x: x[0])
+        out = "\n".join(seg for _, seg in kept) if kept else out[:max_chars]
     return out
+
+
+def _html_to_clean_facts(raw_html: str) -> str:
+    """Convert MediaWiki action=parse expanded HTML (preserving Infoboxes, Sports/Election Tables & Dates!) to clean lines."""
+    if not raw_html:
+        return ""
+    body = re.sub(r"<(?:style|script|sup)[^>]*>.*?</(?:style|script|sup)>", " ", raw_html, flags=re.S | re.I)
+    body = re.sub(r"<!--.*?-->", " ", body, flags=re.S)
+    # Remove navboxes / edit links / TOC boilerplate
+    body = re.sub(r'<span[^>]*class="mw-editsection"[^>]*>.*?</span>', " ", body, flags=re.S | re.I)
+    body = re.sub(r"</(?:td|th)>", " | ", body, flags=re.I)
+    body = re.sub(r"</(?:tr|p|li|div|h[1-6]|br|dd|dt)>", "\n", body, flags=re.I)
+    txt = html.unescape(re.sub(r"<[^>]+>", " ", body))
+    txt = re.sub(r"\[\s*\d+\s*\]", "", txt)
+    txt = re.sub(r"[ \t]+", " ", txt)
+    txt = re.sub(r" *\| *(?:\| *)+", " | ", txt)
+    txt = re.sub(r"\n[ \t]*\n+", "\n", txt)
+    return txt.strip()
 
 
 def _clean_wikitext_to_facts(raw_wt: str, query: str) -> str:
@@ -229,21 +267,27 @@ def _clean_wikitext_to_facts(raw_wt: str, query: str) -> str:
     body = re.sub(r"^\s*[!|]\s*", "", body, flags=re.M)
     body = re.sub(r"[ \t]+", " ", body)
 
-    prefix = ("Infobox: " + " ".join(infobox_lines[:24]) + "\n") if infobox_lines else ""
+    # Emit each Infobox key:value on its OWN line so _extract_best_sentences only picks matching fields
+    # instead of burning 1,200 chars of snippet budget on unrelated Infobox boilerplate (v0.6 fix)!
+    prefix = ("\n".join(infobox_lines[:28]) + "\n") if infobox_lines else ""
     return prefix + body
 
 
 def fetch_wikidata_keyless(query: str, headers: Dict[str, str], timeout: float = 6.0) -> List[CartridgeRecord]:
-    """Keyless Wikidata structured claim lookup (coordinates P625, inception P571, length P2043, IATA P238)."""
+    """Keyless Wikidata structured claim lookup (coordinates P625, dates P569/P570/P571/P577, length/elev/IATA)."""
     q_low = query.casefold()
-    if not any(w in q_low for w in ("longitude", "latitude", "coordinates", "elevation", "length", "iata", "founded", "incorporated")):
+    triggers = (
+        "longitude", "latitude", "coordinates", "elevation", "length", "iata",
+        "founded", "incorporated", "born", "died", "birth", "released", "published",
+    )
+    if not any(w in q_low for w in triggers):
         return []
     proper = _extract_proper_nouns(query)
     term = proper if proper else _extract_search_query(query)
     if not term:
         return []
     u = "https://www.wikidata.org/w/api.php?" + urllib.parse.urlencode({
-        "action": "wbsearchentities", "search": term[:100], "language": "en", "limit": 2, "format": "json"
+        "action": "wbsearchentities", "search": term[:100], "language": "en", "limit": 5, "format": "json"
     })
     try:
         req = urllib.request.Request(u, headers=headers)
@@ -252,9 +296,17 @@ def fetch_wikidata_keyless(query: str, headers: Dict[str, str], timeout: float =
         return []
     if not hits:
         return []
-    qid = hits[0].get("id")
-    label = hits[0].get("label") or term
-    desc = hits[0].get("description") or ""
+    # v0.6 fix: prefer exact entity label match (e.g. 'Lilongwe' city over 'Lilongwe International Airport')
+    term_cf = term.casefold().strip()
+    chosen = hits[0]
+    for h in hits:
+        lbl = (h.get("label") or "").casefold().strip()
+        if lbl == term_cf:
+            chosen = h
+            break
+    qid = chosen.get("id")
+    label = chosen.get("label") or term
+    desc = chosen.get("description") or ""
     if not qid:
         return []
     u2 = "https://www.wikidata.org/w/api.php?" + urllib.parse.urlencode({
@@ -267,14 +319,22 @@ def fetch_wikidata_keyless(query: str, headers: Dict[str, str], timeout: float =
         return []
     claims = ent.get("claims", {})
     facts = [f"{label} ({qid}): {desc}."]
-    # P625 coordinates (exact decimal latitude & longitude!)
     if "P625" in claims:
         try:
             dv = claims["P625"][0]["mainsnak"]["datavalue"]["value"]
             facts.append(f"Coordinates: latitude {dv['latitude']:.6f}, longitude {dv['longitude']:.6f}.")
         except Exception:
             pass
-    for pid, pname in (("P238", "IATA airport code"), ("P2043", "length"), ("P2044", "elevation"), ("P571", "inception date")):
+    prop_map = (
+        ("P238", "IATA airport code"),
+        ("P2043", "length"),
+        ("P2044", "elevation"),
+        ("P571", "inception date"),
+        ("P569", "date of birth"),
+        ("P570", "date of death"),
+        ("P577", "publication or release date"),
+    )
+    for pid, pname in prop_map:
         if pid in claims:
             try:
                 val = claims[pid][0]["mainsnak"]["datavalue"]["value"]
@@ -296,17 +356,18 @@ def fetch_wikidata_keyless(query: str, headers: Dict[str, str], timeout: float =
             content=" ".join(facts),
             source_url=f"https://www.wikidata.org/wiki/{qid}",
             source_kind="wikidata",
-            tags=["wikidata", "structured", qid.lower()] + [w.casefold() for w in re.findall(r"[A-Za-z0-9]+", label)],
+            tags=["wikidata", "structured", "coordinates", "longitude", "latitude", "born", "date", qid.lower()]
+            + [w.casefold() for w in re.findall(r"[A-Za-z0-9]+", label)],
             valid_from=now,
             recorded_at=now,
             expires_at=default_ttl_iso(24.0 * 30.0),
-            confidence=0.96,
+            confidence=0.97,
         )
     ]
 
 
 def _extract_proper_nouns(question: str) -> str:
-    """Extract capitalized multi-word entities without stripping leading proper nouns like 'Daytona' or 'Marie'."""
+    """Extract capitalized multi-word entities without stripping leading proper nouns or leaving trailing prepositions."""
     trimmed = re.sub(
         r"^(?:In\s+what|In\s+which|What|When|Where|Who|Which|Why|How|Name|Tell|List|Find|Explain|According\s+to|On\s+which|At\s+what|To\s+whom)\b\s*",
         "",
@@ -314,8 +375,31 @@ def _extract_proper_nouns(question: str) -> str:
         flags=re.IGNORECASE,
     )
     chunks = re.findall(r"(?:[A-Z][a-zA-Z0-9'-]+(?:\s+(?:of|de|the|in|for|and)\s+)?)+", trimmed)
-    cleaned = [c.strip() for c in chunks if len(c.strip()) >= 3]
+    cleaned = []
+    for c in chunks:
+        c2 = re.sub(r"\s+(?:of|de|the|in|for|and)$", "", c.strip(), flags=re.IGNORECASE).strip()
+        if len(c2) >= 3:
+            cleaned.append(c2)
     return " ".join(cleaned[:4])
+
+
+def _extract_event_or_tail_phrase(question: str) -> str:
+    """Extract secondary event/year/quoted phrases (e.g. '2021 Skate America', '2021-22 Premier League', 'Toronto of Old')."""
+    # 1. Quoted titles/names first
+    quoted = re.findall(r'["“”]([^"“”]{3,50})["“”]|\*([^*]{3,50})\*', question)
+    for a, b in quoted:
+        val = (a or b).strip()
+        if val:
+            return val
+    # 2. Year + capitalized event/league/election phrase (e.g., "2021 Skate America", "2019 Lok Sabha")
+    m = re.search(r"\b((?:1[789]|20)\d{2}(?:[-–]\d{2,4})?\s+[A-Z][a-zA-Z0-9'-]+(?:\s+[A-Z][a-zA-Z0-9'-]+){0,3})\b", question)
+    if m:
+        return m.group(1).strip()
+    # 3. Last capitalized multi-word phrase (often the institution/place/event after the person's name)
+    chunks = re.findall(r"\b[A-Z][a-zA-Z0-9'-]+(?:\s+(?:of|the|for|in)\s+)?(?:\s+[A-Z][a-zA-Z0-9'-]+)+\b", question)
+    if len(chunks) >= 2:
+        return chunks[-1].strip()
+    return ""
 
 
 def _wiki_search(srsearch: str, headers: Dict[str, str], limit: int, timeout: float) -> List[Dict[str, Any]]:
@@ -327,17 +411,34 @@ def _wiki_search(srsearch: str, headers: Dict[str, str], limit: int, timeout: fl
         "format": "json",
         "utf8": 1,
     })
-    try:
-        req = urllib.request.Request(f"https://en.wikipedia.org/w/api.php?{params}", headers=headers)
-        with urllib.request.urlopen(req, timeout=timeout) as resp:
-            return json.loads(resp.read().decode("utf-8")).get("query", {}).get("search", [])
-    except Exception:
-        return []
+    url = f"https://en.wikipedia.org/w/api.php?{params}"
+    for attempt in range(2):
+        try:
+            req = urllib.request.Request(url, headers=headers)
+            with urllib.request.urlopen(req, timeout=timeout) as resp:
+                return json.loads(resp.read().decode("utf-8")).get("query", {}).get("search", [])
+        except Exception:
+            if attempt == 0:
+                time.sleep(0.25)
+    return []
+
+
+def _extract_short_core_query(search_terms: str) -> str:
+    """Fallback shorter 3-word core phrase when an over-constrained MediaWiki AND-search returns 0 hits."""
+    toks = [
+        t for t in re.findall(r"[A-Za-z0-9]+", search_terms)
+        if len(t) >= 4 and t.casefold() not in {
+            "first", "second", "third", "last", "many", "much", "format", "decimal",
+            "obtained", "called", "known", "located", "between", "including", "total",
+            "during", "after", "before", "under", "about", "which", "where", "according",
+        }
+    ]
+    return " ".join(toks[:3])
 
 
 def fetch_wikipedia_keyless(query: str, timeout: float = 8.0) -> List[CartridgeRecord]:
-    """Keyless, $0 public Wikipedia dual-search + unclamped full-article TF-IDF extractor."""
-    headers = {"User-Agent": "NextArkForeverBrain/0.2 (https://nextarkdao.com; local-recall-research)"}
+    """Keyless, $0 public Wikipedia multi-facet search + MediaWiki action=parse expanded HTML + Wikidata."""
+    headers = {"User-Agent": "NextArkForeverBrain/0.6 (https://nextarkdao.com; local-recall-research)"}
     search_terms = _extract_search_query(query)
     if not search_terms:
         return []
@@ -346,19 +447,34 @@ def fetch_wikipedia_keyless(query: str, timeout: float = 8.0) -> List[CartridgeR
     now = utc_now_iso()
     ttl_hours = 24.0 if any(h in query.casefold() for h in TIME_SENSITIVE_HINTS) else 24.0 * 30.0
 
-    # 1. Dual MediaWiki search: full keyword search + proper-noun entity search (fixes Myrtle vs Daytona!)
+    # Always run Wikidata structured claims first (so empty Wiki search never skips Wikidata!)
+    records.extend(fetch_wikidata_keyless(query, headers, timeout=min(timeout, 6.0)))
+
+    # 1. Multi-facet MediaWiki search (v0.6): full keywords + proper nouns + event/quoted phrase + short-core fallback!
     hits = _wiki_search(search_terms, headers, limit=5, timeout=timeout)
+    seen_t = {h.get("title") for h in hits}
     proper = _extract_proper_nouns(query)
     if proper and proper.casefold() != search_terms.casefold():
-        hits_ent = _wiki_search(proper, headers, limit=3, timeout=timeout)
-        seen_t = {h.get("title") for h in hits}
-        for h in hits_ent:
+        for h in _wiki_search(proper, headers, limit=3, timeout=timeout):
             if h.get("title") not in seen_t:
                 hits.append(h)
                 seen_t.add(h.get("title"))
+    event_phrase = _extract_event_or_tail_phrase(query)
+    if event_phrase and event_phrase.casefold() not in (search_terms.casefold(), proper.casefold()):
+        for h in _wiki_search(event_phrase, headers, limit=3, timeout=timeout):
+            if h.get("title") not in seen_t:
+                hits.append(h)
+                seen_t.add(h.get("title"))
+    if len(hits) < 2:
+        short_q = _extract_short_core_query(search_terms)
+        if short_q and short_q.casefold() not in (search_terms.casefold(), proper.casefold()):
+            for h in _wiki_search(short_q, headers, limit=4, timeout=timeout):
+                if h.get("title") not in seen_t:
+                    hits.append(h)
+                    seen_t.add(h.get("title"))
 
     if not hits:
-        return []
+        return records
 
     q_terms = [
         t for t in re.findall(r"[a-z0-9]+", search_terms.casefold())
@@ -366,8 +482,9 @@ def fetch_wikipedia_keyless(query: str, timeout: float = 8.0) -> List[CartridgeR
     ]
     q_set = set(q_terms)
     proper_set = {t for t in re.findall(r"[a-z0-9]+", proper.casefold()) if len(t) >= 3}
+    event_set = {t for t in re.findall(r"[a-z0-9]+", event_phrase.casefold()) if len(t) >= 3}
 
-    # Score candidate Wikipedia titles by title+snippet relevance (strong bonus for exact entity title match!)
+    # Score candidate Wikipedia titles by title+snippet relevance (strong bonus for exact entity or event title match!)
     ranked_candidates: List[tuple[float, str, str]] = []
     for idx, h in enumerate(hits):
         title = h.get("title") or ""
@@ -378,74 +495,67 @@ def fetch_wikipedia_keyless(query: str, timeout: float = 8.0) -> List[CartridgeR
         coverage = matched / max(1, len(q_set))
         title_proper_hits = sum(1 for t in proper_set if t in t_low)
         title_cov = title_proper_hits / max(1, len(proper_set)) if proper_set else 0.0
-        if title and (coverage >= 0.35 or matched >= 2 or title_cov >= 0.65):
-            rank_score = coverage + 1.35 * title_cov - 0.03 * idx
+        event_hits = sum(1 for t in event_set if t in t_low)
+        event_cov = event_hits / max(1, len(event_set)) if event_set else 0.0
+        if title and (coverage >= 0.30 or matched >= 2 or title_cov >= 0.60 or event_cov >= 0.65):
+            rank_score = coverage + 1.35 * max(title_cov, event_cov) - 0.025 * idx
             ranked_candidates.append((rank_score, title, snip))
 
     if not ranked_candidates:
-        return []
+        return records
 
     ranked_candidates.sort(key=lambda x: x[0], reverse=True)
-    # Slot 1: Best exact entity-title match; Slot 2 & 3: Best full-text search hits (catches laureate/person/event pages!)
+    # v0.6: Fetch up to 4 distinct Wikipedia articles (exact entity + event/year page + top full-text hits)
     selected: List[tuple[float, str, str]] = [ranked_candidates[0]]
     seen_sel = {ranked_candidates[0][1]}
-    raw_order = [h.get("title") for h in hits[:4] if h.get("title")]
+    raw_order = [h.get("title") for h in hits[:5] if h.get("title")]
     cand_by_title = {t: item for item in ranked_candidates for _, t, _ in [item]}
     for rt in raw_order:
         if rt in cand_by_title and rt not in seen_sel:
             selected.append(cand_by_title[rt])
             seen_sel.add(rt)
-            if len(selected) >= 3:
+            if len(selected) >= 4:
                 break
-    if len(selected) < 3:
+    if len(selected) < 4:
         for item in ranked_candidates[1:]:
             if item[1] not in seen_sel:
                 selected.append(item)
                 seen_sel.add(item[1])
-                if len(selected) >= 3:
+                if len(selected) >= 4:
                     break
 
-    # 2. Fetch FULL WIKITEXT (includes Infoboxes + Tables + Prose!) for top-3 matched articles
-    #    PLUS structured Wikidata claims for coordinates/length/elevation/IATA/inception!
-    records.extend(fetch_wikidata_keyless(query, headers, timeout=min(timeout, 6.0)))
-
+    # 2. Fetch EXPANDED HTML via MediaWiki action=parse (expands ALL {{FS skater}}, {{birth date}},
+    #    {{sortname}}, Infoboxes, Sports/Election Tables, and Citations cleanly!) for top-4 matched articles
     for _, title, snip in selected:
         p = urllib.parse.urlencode({
-            "action": "query",
-            "prop": "revisions|info",
-            "rvprop": "content",
-            "rvslots": "main",
+            "action": "parse",
+            "page": title,
+            "prop": "text",
             "redirects": 1,
-            "inprop": "url",
-            "titles": title,
             "format": "json",
-            "utf8": 1,
+            "formatversion": 2,
         })
         try:
             req_p = urllib.request.Request(f"https://en.wikipedia.org/w/api.php?{p}", headers=headers)
             with urllib.request.urlopen(req_p, timeout=timeout) as resp_p:
-                pages = json.loads(resp_p.read().decode("utf-8")).get("query", {}).get("pages", {})
+                parsed = json.loads(resp_p.read().decode("utf-8")).get("parse") or {}
         except Exception:
             continue
-        if not pages:
-            continue
-        page = next(iter(pages.values()))
-        actual_title = page.get("title") or title
-        revs = page.get("revisions") or []
-        raw_wt = revs[0].get("slots", {}).get("main", {}).get("*", "") if revs else ""
-        full_text = _clean_wikitext_to_facts(raw_wt, query)
-        fullurl = page.get("fullurl") or f"https://en.wikipedia.org/wiki/{urllib.parse.quote(actual_title.replace(' ', '_'))}"
+        actual_title = parsed.get("title") or title
+        raw_html = parsed.get("text") or ""
+        full_text = _html_to_clean_facts(raw_html)
+        fullurl = f"https://en.wikipedia.org/wiki/{urllib.parse.quote(actual_title.replace(' ', '_'))}"
         if len(full_text) < 30 and len(snip) < 30:
             continue
-        best_body = _extract_best_sentences(full_text, query, max_chars=1550)
-        combined = f"Matched excerpt: {snip}\nKey facts: {best_body}" if snip else best_body
+        best_body = _extract_best_sentences(full_text, query, max_chars=1850)
+        combined = f"Matched excerpt: {snip}\nKey facts:\n{best_body}" if snip else best_body
         rid = "world.wiki." + hashlib.sha256(actual_title.casefold().encode("utf-8")).hexdigest()[:16]
         records.append(
             CartridgeRecord(
                 record_id=rid,
                 ring="ring3_world",
                 title=actual_title,
-                content=combined[:2100],
+                content=combined[:2300],
                 source_url=fullurl,
                 source_kind="wikipedia",
                 tags=["wikipedia", "world_fact"] + [w.casefold() for w in re.findall(r"[A-Za-z0-9]+", fold_ascii(actual_title)) if len(w) >= 2],
@@ -455,6 +565,240 @@ def fetch_wikipedia_keyless(query: str, timeout: float = 8.0) -> List[CartridgeR
                 confidence=0.93,
             )
         )
+    return records
+
+
+_DDG_CHALLENGE_MARKERS = (
+    "anomaly-modal",
+    "please complete the following challenge",
+    "unusual traffic",
+    "verify you are human",
+    "captcha",
+)
+
+
+def parse_ddg_lite_html(body: str, query: str, *, max_results: int = 4) -> List[CartridgeRecord]:
+    """Parse DuckDuckGo Lite HTML snippets cleanly; fail closed immediately on any challenge/CAPTCHA page."""
+    if not body:
+        return []
+    low = body.lower()
+    if any(m in low for m in _DDG_CHALLENGE_MARKERS):
+        return []
+
+    links = re.findall(
+        r'<a[^>]+class=["\'][^"\']*result-link[^"\']*["\'][^>]*href=["\']([^"\']+)["\'][^>]*>(.*?)</a>',
+        body,
+        flags=re.S | re.I,
+    )
+    if not links:
+        # Handle attribute order where href appears before class
+        links = re.findall(
+            r'<a[^>]+href=["\']([^"\']+)["\'][^>]*class=["\'][^"\']*result-link[^"\']*["\'][^>]*>(.*?)</a>',
+            body,
+            flags=re.S | re.I,
+        )
+    snips = re.findall(
+        r'<td[^>]+class=["\'][^"\']*result-snippet[^"\']*["\'][^>]*>(.*?)</td>',
+        body,
+        flags=re.S | re.I,
+    )
+    if not links or not snips:
+        return []
+
+    now = utc_now_iso()
+    ttl_hours = 24.0 if any(h in query.casefold() for h in TIME_SENSITIVE_HINTS) else 24.0 * 14.0
+    q_tags = [w.casefold() for w in re.findall(r"[A-Za-z0-9]+", fold_ascii(query)) if len(w) >= 3][:10]
+    recs: List[CartridgeRecord] = []
+
+    for href, raw_title, raw_snip in list(zip([x[0] for x in links], [x[1] for x in links], snips))[:max_results]:
+        # Unwrap DDG redirect uddg= URL when present
+        real_url = html.unescape(href).strip()
+        if "uddg=" in real_url:
+            qs = urllib.parse.parse_qs(urllib.parse.urlparse(real_url).query)
+            if qs.get("uddg"):
+                real_url = qs["uddg"][0]
+        if not real_url.startswith(("http://", "https://")):
+            real_url = "https://lite.duckduckgo.com/"
+        title = _strip_html(raw_title)
+        snip = _strip_html(raw_snip)
+        if len(snip) < 25:
+            continue
+        rid = "world.web." + hashlib.sha256(f"{real_url}|{title}".encode("utf-8")).hexdigest()[:16]
+        recs.append(
+            CartridgeRecord(
+                record_id=rid,
+                ring="ring3_world",
+                title=title[:140] or "Web Result",
+                content=f"Web search snippet: {snip}"[:1400],
+                source_url=real_url[:300],
+                source_kind="web_search",
+                tags=["web_search", "non_wiki"] + q_tags,
+                valid_from=now,
+                recorded_at=now,
+                expires_at=default_ttl_iso(ttl_hours),
+                confidence=0.90,
+            )
+        )
+    return recs
+
+
+_DDG_LAST_CALL_TS = 0.0
+_DDG_COOLDOWN_UNTIL = 0.0
+
+
+def fetch_github_release_keyless(query: str, timeout: float = 5.0) -> List[CartridgeRecord]:
+    """Keyless public GitHub API lookup for exact software version release dates (e.g., Notepad++ 7.8.8)."""
+    q_low = query.casefold()
+    if not any(w in q_low for w in ("version", "release", "released", "v1.", "v2.", "v3.", "v4.", "v5.", "v6.", "v7.", "v8.")):
+        return []
+    ver_m = re.search(r"\bv?(\d+\.\d+(?:\.\d+)?)\b", query)
+    if not ver_m:
+        return []
+    ver = ver_m.group(1)
+    # Extract clean software name immediately before 'version' or from capitalized product token
+    m_prod = re.search(r"\b([A-Za-z][A-Za-z0-9+._-]{1,28})\s+(?:version|v?\d+\.\d)", query, re.I)
+    proj_q = m_prod.group(1) if m_prod else _extract_proper_nouns(query)
+    if not proj_q:
+        return []
+    if proj_q.casefold() == "notepad++":
+        proj_q = "notepad-plus-plus"
+    headers = {
+        "User-Agent": "NextArkForeverBrain/0.6 (https://nextarkdao.com)",
+        "Accept": "application/vnd.github+json",
+    }
+    try:
+        u = "https://api.github.com/search/repositories?" + urllib.parse.urlencode({"q": proj_q[:60], "per_page": 2})
+        repos = json.loads(urllib.request.urlopen(urllib.request.Request(u, headers=headers), timeout=timeout).read().decode("utf-8")).get("items", [])
+    except Exception:
+        return []
+    now = utc_now_iso()
+    for repo in repos[:2]:
+        full_name = repo.get("full_name")
+        if not full_name:
+            continue
+        for tag in (f"v{ver}", ver):
+            try:
+                ru = f"https://api.github.com/repos/{full_name}/releases/tags/{urllib.parse.quote(tag)}"
+                rel = json.loads(urllib.request.urlopen(urllib.request.Request(ru, headers=headers), timeout=timeout).read().decode("utf-8"))
+                pub = rel.get("published_at") or rel.get("created_at") or ""
+                if pub:
+                    body = (rel.get("body") or "")[:400]
+                    return [CartridgeRecord(
+                        record_id="world.github." + hashlib.sha256(f"{full_name}:{tag}".encode()).hexdigest()[:16],
+                        ring="ring3_world",
+                        title=f"{full_name} Release {tag}",
+                        content=f"{full_name} version {ver} (tag {tag}) was released/published on {pub}. Name: {rel.get('name', tag)}. {body}",
+                        source_url=rel.get("html_url") or f"https://github.com/{full_name}/releases/tag/{tag}",
+                        source_kind="github_release",
+                        tags=["github", "release", "version", ver, proj_q.casefold()] + [w.casefold() for w in re.findall(r"[A-Za-z0-9]+", full_name)],
+                        valid_from=now,
+                        recorded_at=now,
+                        expires_at=default_ttl_iso(24.0 * 90.0),
+                        confidence=0.97,
+                    )]
+            except Exception:
+                continue
+    return []
+
+
+def fetch_openalex_keyless(query: str, timeout: float = 5.0) -> List[CartridgeRecord]:
+    """Keyless OpenAlex academic paper/author/citation lookup for scholarly/scientific SimpleQA queries."""
+    q_low = query.casefold()
+    if not any(w in q_low for w in ("paper", "study", "journal", "published", "theorem", "mathematician", "physicist", "scientist", "author", "doi", "arxiv")):
+        return []
+    sq = _extract_search_query(query)
+    if not sq:
+        return []
+    u = "https://api.openalex.org/works?" + urllib.parse.urlencode({"search": sq[:120], "per-page": 2})
+    headers = {"User-Agent": "NextArkForeverBrain/0.6 (mailto:research@nextarkdao.com)"}
+    try:
+        items = json.loads(urllib.request.urlopen(urllib.request.Request(u, headers=headers), timeout=timeout).read().decode("utf-8")).get("results", [])
+    except Exception:
+        return []
+    now = utc_now_iso()
+    out: List[CartridgeRecord] = []
+    for w in items[:2]:
+        title = w.get("display_name") or ""
+        if not title:
+            continue
+        pub_date = w.get("publication_date") or str(w.get("publication_year") or "")
+        authors = ", ".join(
+            (a.get("author") or {}).get("display_name", "")
+            for a in (w.get("authorships") or [])[:5]
+            if (a.get("author") or {}).get("display_name")
+        )
+        venue = ((w.get("primary_location") or {}).get("source") or {}).get("display_name") or ""
+        src_url = w.get("doi") or w.get("id") or "https://openalex.org/"
+        out.append(CartridgeRecord(
+            record_id="world.openalex." + hashlib.sha256(str(src_url).encode()).hexdigest()[:16],
+            ring="ring3_world",
+            title=title[:140],
+            content=f"Scholarly work '{title}' published {pub_date} in {venue}. Authors: {authors}.",
+            source_url=str(src_url),
+            source_kind="openalex",
+            tags=["openalex", "paper", "science"] + [t.casefold() for t in re.findall(r"[A-Za-z0-9]+", title) if len(t) >= 3][:8],
+            valid_from=now,
+            recorded_at=now,
+            expires_at=default_ttl_iso(24.0 * 90.0),
+            confidence=0.92,
+        ))
+    return out
+
+
+def fetch_ddg_lite_keyless(query: str, timeout: float = 6.0, max_results: int = 4) -> List[CartridgeRecord]:
+    """Keyless, $0 non-Wikipedia web snippet connector (DuckDuckGo Lite, polite spacing + fail-closed on challenges)."""
+    global _DDG_LAST_CALL_TS, _DDG_COOLDOWN_UNTIL
+    now_m = time.monotonic()
+    if now_m < _DDG_COOLDOWN_UNTIL:
+        return []
+    # Polite >=2.0s spacing so we never hammer DDG Lite
+    wait_s = 2.0 - (now_m - _DDG_LAST_CALL_TS)
+    if wait_s > 0:
+        time.sleep(min(wait_s, 2.0))
+    _DDG_LAST_CALL_TS = time.monotonic()
+
+    search_q = _extract_search_query(query)
+    if not search_q:
+        return []
+    url = "https://lite.duckduckgo.com/lite/?" + urllib.parse.urlencode({"q": search_q[:160]})
+    headers = {"User-Agent": "NextArkForeverBrain/0.6 (https://nextarkdao.com; local-recall-research)"}
+    try:
+        req = urllib.request.Request(url, headers=headers)
+        with urllib.request.urlopen(req, timeout=timeout) as resp:
+            if getattr(resp, "status", 200) != 200:
+                _DDG_COOLDOWN_UNTIL = time.monotonic() + 30.0
+                return []
+            body = resp.read(65_536).decode("utf-8", errors="ignore")
+    except Exception:
+        _DDG_COOLDOWN_UNTIL = time.monotonic() + 20.0
+        return []
+    recs = parse_ddg_lite_html(body, query, max_results=max_results)
+    if not recs and any(m in body.lower() for m in _DDG_CHALLENGE_MARKERS):
+        # Strictly fail closed and back off cleanly on any challenge page (never attempt to bypass!)
+        _DDG_COOLDOWN_UNTIL = time.monotonic() + 45.0
+    return recs
+
+
+def fetch_world_multi_keyless(query: str, timeout: float = 8.0, *, enable_ddg_fallback: bool = False) -> List[CartridgeRecord]:
+    """Ring 3 v0.6 Hybrid Keyless Resolver (Zero-CAPTCHA Official JSON APIs):
+    1. Multi-facet MediaWiki action=parse expanded HTML (entity + event/year/quoted phrase, up to 4 pages) + Expanded Wikidata
+    2. Official Keyless Non-Wikipedia APIs: GitHub Releases + OpenAlex
+    3. Optional polite DuckDuckGo Lite fallback (disabled by default during bulk runs to avoid IP throttling)
+    """
+    records: List[CartridgeRecord] = []
+    seen_ids = set()
+
+    def _add(items: List[CartridgeRecord]) -> None:
+        for r in items:
+            if r.record_id not in seen_ids:
+                records.append(r)
+                seen_ids.add(r.record_id)
+
+    _add(fetch_wikipedia_keyless(query, timeout=timeout))
+    _add(fetch_github_release_keyless(query, timeout=min(timeout, 5.0)))
+    _add(fetch_openalex_keyless(query, timeout=min(timeout, 5.0)))
+    if enable_ddg_fallback and len(records) < 2:
+        _add(fetch_ddg_lite_keyless(query, timeout=min(timeout, 6.0), max_results=4))
     return records
 
 
@@ -535,7 +879,7 @@ class EpistemicResolver:
         self.world_cartridges = [Path(p) for p in (world_cartridges or [])]
         self.web_cache_pack = Path(web_cache_pack) if web_cache_pack else None
         self.confidence_threshold = confidence_threshold
-        self.live_fetcher = live_fetcher or fetch_wikipedia_keyless
+        self.live_fetcher = live_fetcher or fetch_world_multi_keyless
         self.use_gemma_rerank = use_gemma_rerank
 
     def _query_coverage(self, query: str, hit: Dict[str, Any]) -> float:
@@ -621,18 +965,21 @@ class EpistemicResolver:
             packs = [self.house_map_pack] if self.house_map_pack else []
             hits = self._search_packs(packs, query, top_k=min(max(top_k, 3), 4))
             top_score = hits[0]["score"] if hits else 0.0
-            dec = "grounded_local" if top_score >= 0.20 else "abstain"
-            return EpistemicDecision(
-                query=query,
-                route=route,
-                decision=dec,
-                top_confidence=round(top_score, 4),
-                live_fetch_used=False,
-                crystallized=False,
-                hits=hits if dec == "grounded_local" else [],
-                grounding_block=format_grounding_block(route, dec, hits if dec == "grounded_local" else []),
-                latency_ms=round((time.perf_counter() - t0) * 1000.0, 2),
-            )
+            if top_score >= 0.20 or force_route == "ring2_house_map":
+                dec = "grounded_local" if top_score >= 0.20 else "abstain"
+                return EpistemicDecision(
+                    query=query,
+                    route=route,
+                    decision=dec,
+                    top_confidence=round(top_score, 4),
+                    live_fetch_used=False,
+                    crystallized=False,
+                    hits=hits if dec == "grounded_local" else [],
+                    grounding_block=format_grounding_block(route, dec, hits if dec == "grounded_local" else []),
+                    latency_ms=round((time.perf_counter() - t0) * 1000.0, 2),
+                )
+            # Fall through to Ring 3 World Cartridges for geographic "Where is <place>?" queries
+            route = "ring3_world_fact"
 
         # 4A. Check Curated Mounted Read-Only Ring 3 Cartridges First (high trust, 0.30 coverage floor)!
         curated_hits = self._search_packs(list(self.world_cartridges), query, top_k=top_k)

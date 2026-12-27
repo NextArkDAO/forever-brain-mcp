@@ -141,12 +141,12 @@ Reproduce locally with `cd proofs && lake build`. Public field receipts and inte
 
 Under [`ring3/`](./ring3/README.md), Forever Brain extends the same local-first memory blueprint with **Ring 2 (Local House Map)** and **Ring 3 (Swappable `.fbpack` SQLite FTS5 World Cartridges + Bitemporal Cache)** — zero external Python dependencies, optional local `EmbeddingGemma 2` reranking, and `$0.00` cloud API cost.
 
-**Full `N = 1,000` Official `google/simpleqa-verified` Marathon (Apple M5, Meta `Muse Glimmer 1.5` 30B, 100% blind, `$0.00` spend):**
-- **Accuracy:** `7.2%` → **`39.4%`** (`5.47x` jump, `+32.2 pts`)
-- **Hallucinations:** `31.2%` (`312` lies) → **`1.5%`** (`15` lies, **`-95.2%`**)
-- **Precision Given Attempted:** `18.8%` → **`96.3%`** (`394 / 409`)
-- **SimpleQA F-Score:** `10.4` → **`55.9`** (`5.38x`)
-- **Avg Latency:** `4,287 ms` → **`4,259 ms`** (`28 ms` faster than bare)
+**Full `N = 1,000` Official `google/simpleqa-verified` Marathon (`v0.6`, Apple M5, Meta `Muse Glimmer 1.5` 30B, 100% blind, `$0.00` spend):**
+- **Accuracy:** `7.2%` bare → `39.4%` (`v0.5`) → **`50.1%`** (`v0.6`, `501 / 1,000`, `6.96x` jump, `+42.9 pts`)
+- **Hallucinations:** `31.2%` (`312` lies) → **`1.8%`** (`18` lies, **`-94.2%`**)
+- **Precision Given Attempted:** `18.8%` → **`96.5%`** (`501 / 519`)
+- **SimpleQA F-Score:** `10.4` → `55.9` (`v0.5`) → **`66.0`** (`v0.6`, `6.35x` bare)
+- **Physical Data Shards & Air-Gap Mode:** SHA-256 verified removable USB/microSD `.fbpack` Data Shards + `ring3_set_airgap` offline toggle (`7` MCP tools).
 - **Simulated 100-Day Break-It Soak (`10,140` ops):** `17 → 0` disk I/O crashes, `49 → 0` prompt-injection leaks, `17.1 ms → 4.5 ms` Day-100 median latency, `0 / 100` Ring 1 leaks.
 
 See [`ring3/README.md`](./ring3/README.md) for the charts, raw JSON receipts, and reproducible commands.
