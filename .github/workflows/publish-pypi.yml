@@ -78,7 +78,7 @@ jobs:
                   async with Client(transport) as client:
                       tools = await client.list_tools()
                       names = {t.name for t in tools}
-                      assert names == {
+                      expected = {
                           "brain_health",
                           "brain_correct",
                           "brain_recall",
@@ -88,7 +88,10 @@ jobs:
                           "steward_preview",
                           "steward_apply",
                           "steward_undo",
+                          "crew_resolve",
+                          "steward25_preview",
                       }
+                      assert expected.issubset(names), f"Missing tools: {expected - names}"
                       res = await client.call_tool("brain_health", {})
                       assert res.data["status"] == "ok", f"Unexpected health: {res.data}"
                       prev = await client.call_tool("steward_preview", {})

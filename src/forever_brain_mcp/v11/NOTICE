@@ -1,0 +1,5 @@
+Forever Brain v1.0 reference platform
+Copyright 2026 NextArk contributors.
+
+The platform code, documentation and synthetic conformance suite are licensed under Apache-2.0.
+Native cryptography, Node, browser engines, developer toolchains and Playwright are provided by the host and are not redistributed in this bundle.

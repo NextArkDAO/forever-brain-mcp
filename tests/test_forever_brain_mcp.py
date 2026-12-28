@@ -164,7 +164,7 @@ def test_fastmcp_server_end_to_end(tmp_path: Path, monkeypatch: pytest.MonkeyPat
         async with Client(server_mod.mcp) as client:
             tools = await client.list_tools()
             tool_names = {t.name for t in tools}
-            assert tool_names == {
+            expected_core = {
                 "brain_startup",
                 "brain_remember",
                 "brain_correct",
@@ -174,7 +174,10 @@ def test_fastmcp_server_end_to_end(tmp_path: Path, monkeypatch: pytest.MonkeyPat
                 "steward_preview",
                 "steward_apply",
                 "steward_undo",
+                "crew_resolve",
+                "steward25_preview",
             }
+            assert expected_core.issubset(tool_names), f"Missing tools: {expected_core - tool_names}"
 
             r1 = await client.call_tool(
                 "brain_remember",

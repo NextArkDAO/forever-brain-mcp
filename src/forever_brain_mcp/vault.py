@@ -1,4 +1,4 @@
-"""Encrypted, source-attributed, bi-temporal local vault for Forever Brain MCP v0.2.
+"""Encrypted, source-attributed, bi-temporal local vault for Forever Brain MCP v0.3.
 
 Design guarantees:
 - Local-first: no network or external model calls in core.
@@ -31,10 +31,6 @@ import secrets
 import stat
 import tempfile
 from typing import Any, Callable
-
-from cryptography.hazmat.primitives.ciphers.aead import AESGCM
-from cryptography.hazmat.primitives.kdf.pbkdf2 import PBKDF2HMAC
-from cryptography.hazmat.primitives import hashes
 
 SCHEMA_VERSION = 1
 VAULT_FILENAME = "vault.enc.json"
@@ -348,8 +344,11 @@ class ForeverBrainVault:
     @contextmanager
     def _locked(self):
         _ensure_private_dir(self.vault_dir)
-        fd = os.open(str(self.lock_path), os.O_CREAT | os.O_RDWR | os.O_NOFOLLOW, 0o600)
+        fd = os.open(str(self.lock_path), os.O_CREAT | os.O_RDWR | os.O_NOFOLLOW | os.O_NONBLOCK, 0o600)
         try:
+            info = os.fstat(fd)
+            if not stat.S_ISREG(info.st_mode) or info.st_uid != os.geteuid() or stat.S_IMODE(info.st_mode) != 0o600:
+                raise ValueError("Use an owner-private regular lock file with mode 0600.")
             fcntl.flock(fd, fcntl.LOCK_EX)
             yield
         finally:
@@ -360,6 +359,9 @@ class ForeverBrainVault:
 
     def _derive_key(self) -> tuple[bytes, str]:
         if self._passphrase:
+            from cryptography.hazmat.primitives import hashes
+            from cryptography.hazmat.primitives.kdf.pbkdf2 import PBKDF2HMAC
+
             if self.salt_path.exists():
                 salt = _read_private_bytes(self.salt_path, 64)
                 if len(salt) != 16:
@@ -402,6 +404,8 @@ class ForeverBrainVault:
         envelope = json.loads(raw.decode("utf-8"))
         if envelope.get("schema") != SCHEMA_VERSION or envelope.get("alg") != "AES-256-GCM":
             raise ValueError("Unsupported or corrupted vault envelope.")
+        from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+
         key, _ = self._derive_key()
         nonce = base64.b64decode(envelope["nonce"])
         ct = base64.b64decode(envelope["ciphertext"])
@@ -416,6 +420,8 @@ class ForeverBrainVault:
         payload_bytes = json.dumps({"schema": SCHEMA_VERSION, list_key: items}, separators=(",", ":")).encode("utf-8")
         if len(payload_bytes) > MAX_VAULT_BYTES:
             raise ValueError(f"Vault exceeds {MAX_VAULT_BYTES} byte capacity limit; archive older history before adding more.")
+        from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+
         key, _ = self._derive_key()
         nonce = secrets.token_bytes(12)
         ct = AESGCM(key).encrypt(nonce, payload_bytes, aad_tag.encode("utf-8"))
@@ -489,7 +495,10 @@ class ForeverBrainVault:
             if kind == "identity":
                 raise ValueError("Personal 'identity' records belong in scope='private', not shared crew commons.")
             lowered = combined_check.casefold()
-            for marker in ("/memories/", "/secrets/", "soul.md", "memory.md", "/.env", "owner.key", ".fbvault", "private-vault", "vault.enc.json"):
+            # Personal vault directory names commonly use an owner-prefixed brain suffix.
+            if re.search(r"\b(?!forever-brain\b)[a-z0-9_]+-brain\b", lowered):
+                raise ValueError("Refusing a personal vault directory marker in shared crew scope.")
+            for marker in ("/memories/", "/secrets/", "soul.md", "memory.md", "/.env", "owner.key", ".fbvault", "vault.enc.json"):
                 if marker in lowered:
                     raise ValueError(f"Refusing private-vault path marker '{marker}' in shared crew scope.")
         if supersedes is not None:
@@ -528,6 +537,17 @@ class ForeverBrainVault:
                 )
             return self.shared_vault
         return self
+
+    def _recording_time(self) -> str:
+        return utc_now()
+
+    def _append_unlocked(self, hot, cold, candidate):
+        # Sample while holding this ring's write lock. Clock rollback or a delayed
+        # writer may tie an earlier receipt, but must never backdate a revision.
+        latest = max((r["recorded_at"] for rows in (hot, cold) for r in rows), default="")
+        candidate["recorded_at"] = max(self._recording_time(), latest)
+        hot.append(candidate)
+        self._save_unlocked(hot)
 
     def remember(
         self,
@@ -606,8 +626,7 @@ class ForeverBrainVault:
                 if supersedes in superseded:
                     raise ValueError(f"Record '{supersedes}' has already been superseded.")
 
-            hot.append(candidate)
-            self._save_unlocked(hot)
+            self._append_unlocked(hot, cold, candidate)
             return {"saved": True, "idempotent_replay": False, "scope": "crew" if self._is_shared_ring else "private", "record": candidate}
 
     def correct(
@@ -692,8 +711,7 @@ class ForeverBrainVault:
                     "Call brain_trace() to find the latest record_id in the chain."
                 )
 
-            hot.append(candidate)
-            self._save_unlocked(hot)
+            self._append_unlocked(hot, cold, candidate)
             return {
                 "corrected": True,
                 "idempotent_replay": False,

@@ -8,7 +8,7 @@ Core invariants:
    (`vault.cold.enc.json`) sealed with the same owner key. `brain_trace()` and
    `brain_recall(include_archived=True)` continue to resolve the full chain.
 3. Preview -> Apply -> Undo: Every compaction can be previewed first with a deterministic
-   `plan_hash`, verified with advisory flags (including optional external advisory hooks),
+   `plan_hash`, verified with advisory flags (including optional local advisory hooks),
    and reversed cleanly via `undo()`.
 """
 from __future__ import annotations

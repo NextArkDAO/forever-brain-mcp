@@ -1,0 +1,82 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Household consent state v0",
+  "description": "An atomic interlock readback. A fault requires OFF. Tamper or E-STOP requires at least SEALED.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "state", "generation", "tamper", "estop", "fault", "actuators_locked",
+    "sensors_locked", "mic_muted", "camera_shut", "ports_sealed", "chassis_sealed", "powered"
+  ],
+  "properties": {
+    "state": {"type": "string", "enum": ["OPEN", "LIMITED", "SEALED", "OFF"]},
+    "generation": {"type": "integer", "minimum": 0, "maximum": 9007199254740991},
+    "tamper": {"type": "boolean"},
+    "estop": {"type": "boolean"},
+    "fault": {"type": "boolean"},
+    "actuators_locked": {"type": "boolean"},
+    "sensors_locked": {"type": "boolean"},
+    "mic_muted": {"type": "boolean"},
+    "camera_shut": {"type": "boolean"},
+    "ports_sealed": {"type": "boolean"},
+    "chassis_sealed": {"type": "boolean"},
+    "powered": {"type": "boolean"}
+  },
+  "oneOf": [
+    {
+      "properties": {
+        "state": {"const": "OPEN"},
+        "tamper": {"const": false},
+        "estop": {"const": false},
+        "fault": {"const": false},
+        "actuators_locked": {"const": false},
+        "sensors_locked": {"const": false},
+        "mic_muted": {"const": false},
+        "camera_shut": {"const": false},
+        "ports_sealed": {"const": false},
+        "chassis_sealed": {"const": false},
+        "powered": {"const": true}
+      }
+    },
+    {
+      "properties": {
+        "state": {"const": "LIMITED"},
+        "tamper": {"const": false},
+        "estop": {"const": false},
+        "fault": {"const": false},
+        "actuators_locked": {"const": true},
+        "sensors_locked": {"const": true},
+        "mic_muted": {"const": true},
+        "camera_shut": {"const": true},
+        "ports_sealed": {"const": true},
+        "chassis_sealed": {"const": true},
+        "powered": {"const": true}
+      }
+    },
+    {
+      "properties": {
+        "state": {"const": "SEALED"},
+        "fault": {"const": false},
+        "actuators_locked": {"const": true},
+        "sensors_locked": {"const": true},
+        "mic_muted": {"const": true},
+        "camera_shut": {"const": true},
+        "ports_sealed": {"const": true},
+        "chassis_sealed": {"const": true},
+        "powered": {"const": true}
+      }
+    },
+    {
+      "properties": {
+        "state": {"const": "OFF"},
+        "actuators_locked": {"const": true},
+        "sensors_locked": {"const": true},
+        "mic_muted": {"const": true},
+        "camera_shut": {"const": true},
+        "ports_sealed": {"const": true},
+        "chassis_sealed": {"const": true},
+        "powered": {"const": false}
+      }
+    }
+  ]
+}

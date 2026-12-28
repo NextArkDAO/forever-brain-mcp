@@ -1,4 +1,4 @@
-"""Forever Brain FastMCP server v0.2 (Two-Ring Vault + Hybrid Recall + Memory Steward).
+"""Forever Brain FastMCP server v0.3 (Two-Ring Vault + Hybrid Recall + Memory Steward).
 
 Single trusted local client over stdio.
 """
@@ -7,12 +7,19 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import sys
 from typing import Literal
+
+# This distribution serves local stdio exclusively. Disable framework update lookups
+# before FastMCP captures its settings, even when a GUI client inherits no config.
+os.environ["FASTMCP_CHECK_FOR_UPDATES"] = "off"
 
 from fastmcp import FastMCP
 
 from forever_brain_mcp.steward import MemorySteward
+from forever_brain_mcp.commons import crew_view, sleep_view
 from forever_brain_mcp.vault import ForeverBrainVault
+from forever_brain_mcp.v11.tools import register_tools
 
 os.umask(0o077)
 
@@ -194,6 +201,20 @@ def steward_undo(
     return _get_steward().undo(steward_id=steward_id, scope=scope)
 
 
+@mcp.tool
+def crew_resolve(
+    bundles: list[dict], effective_at: str | None = None, known_by: str | None = None,
+) -> dict:
+    """Check submitted Ring 2 bundles and report untrusted conflict IDs. No vault access or writes."""
+    return crew_view(bundles, effective_at=effective_at, known_by=known_by)
+
+
+@mcp.tool
+def steward25_preview(bundles: list[dict], completed_before: str) -> dict:
+    """Preview Steward 2.5 on submitted crew bundles. Use an ISO timestamp with offset. No model or writes."""
+    return sleep_view(bundles, completed_before=completed_before)
+
+
 @mcp.resource("brain://status")
 def resource_status() -> str:
     """Read-only JSON summary of Forever Brain vault health and capacity."""
@@ -221,11 +242,18 @@ def session_handoff(project: str = "general") -> str:
     )
 
 
+register_tools(mcp, _get_vault)
+
+
 def main() -> None:
+    if sys.argv[1:2] == ["quickstart"]:
+        from forever_brain_mcp.quickstart import main as quickstart
+        raise SystemExit(quickstart(sys.argv[2:]))
     parser = argparse.ArgumentParser(description="Run the Forever Brain FastMCP server.")
     parser.add_argument("--transport", choices=("stdio",), default="stdio")
     parser.parse_args()
-    mcp.run(transport="stdio")
+    # Skip the optional FastMCP version-check banner for this offline stdio server.
+    mcp.run(transport="stdio", show_banner=False)
 
 
 if __name__ == "__main__":

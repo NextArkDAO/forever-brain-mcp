@@ -1,0 +1,12 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Household transition request v0",
+  "description": "Requested destination and override intent only. The controller determines identity, provenance and authority independently.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["target", "override"],
+  "properties": {
+    "target": {"type": "string", "enum": ["OPEN", "LIMITED", "SEALED", "OFF"]},
+    "override": {"type": "boolean"}
+  }
+}

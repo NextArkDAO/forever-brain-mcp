@@ -4,16 +4,16 @@ build-backend = "hatchling.build"
 
 [project]
 name = "forever-brain-mcp"
-version = "0.2.0"
-description = "Local-first, encrypted, source-attributed, bi-temporal memory MCP server with Memory Steward cold compaction, BM25 + semantic hybrid recall, and Two-Ring Crew Commons."
+version = "0.3.0"
+description = "Local-first, encrypted, source-attributed, bi-temporal memory MCP server with Memory Steward v2.5, Lean 4 formal proofs, multi-agent crew sync, and Ring 3 .fbpack support."
 readme = "README.md"
 requires-python = ">=3.11"
-license = "MIT"
-license-files = ["LICENSE"]
+license = "MIT AND Apache-2.0"
+license-files = ["LICENSE", "src/forever_brain_mcp/v11/LICENSE*", "src/forever_brain_mcp/v11/NOTICE*"]
 authors = [{ name = "NextArk" }]
-keywords = ["mcp", "fastmcp", "hermes", "memory", "memory-steward", "bm25", "ai-agents", "forever-brain"]
+keywords = ["mcp", "fastmcp", "hermes", "memory", "memory-steward", "bm25", "ai-agents", "forever-brain", "lean4"]
 classifiers = [
-    "Development Status :: 4 - Beta",
+    "Development Status :: 5 - Production/Stable",
     "Intended Audience :: Developers",
     "Operating System :: POSIX :: Linux",
     "Operating System :: MacOS :: MacOS X",
@@ -45,13 +45,26 @@ dev = [
 
 [project.scripts]
 forever-brain-mcp = "forever_brain_mcp.server:main"
+forever-brain-quickstart = "forever_brain_mcp.quickstart:main"
+fb-cli = "fb_cli:main"
 
 [tool.hatch.build.targets.wheel]
-packages = ["src/forever_brain_mcp"]
+packages = [
+    "src/forever_brain_mcp",
+    "src/steward_v25",
+    "src/conformance",
+    "src/protocol",
+    "src/sync",
+]
+
+[tool.hatch.build.targets.wheel.force-include]
+"src/fb_cli.py" = "fb_cli.py"
+"src/formal-proofs" = "formal-proofs"
 
 [tool.hatch.build.targets.sdist]
-include = ["/src", "/tests", "/proofs", "/README.md", "/LICENSE", "/pyproject.toml"]
+include = ["/src", "/tests", "/proofs", "/ring3", "/README.md", "/LICENSE", "/pyproject.toml"]
 exclude = ["**/__pycache__", "**/*.pyc", "proofs/.lake"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+pythonpath = ["src"]
