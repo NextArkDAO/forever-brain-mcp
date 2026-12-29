@@ -1,0 +1,39 @@
+# Zero-Cloud Local Variant: NVIDIA NeMo Agent Toolkit + Local OpenAI-Compatible Endpoint + Forever Brain MCP
+# Point base_url at local TensorRT-LLM, vLLM, Ollama, or Apple Silicon MLX (zero cloud calls).
+
+llms:
+  local_llm:
+    _type: openai
+    model_name: local-model
+    base_url: "http://127.0.0.1:8088/v1"
+    api_key: "local-only"
+    temperature: 0.0
+    max_tokens: 1024
+
+function_groups:
+  forever_brain:
+    _type: mcp_client
+    server:
+      transport: stdio
+      command: "uvx"
+      args:
+        - "forever-brain-mcp"
+      env:
+        FOREVER_BRAIN_ACTOR: "nemo-local-agent"
+        FASTMCP_CHECK_FOR_UPDATES: "off"
+    include:
+      - brain_startup
+      - brain_remember
+      - brain_recall
+      - brain_correct
+      - brain_trace
+      - brain_health
+      - steward_preview
+
+workflow:
+  _type: react_agent
+  tool_names:
+    - forever_brain
+  llm_name: local_llm
+  verbose: true
+  parse_agent_response_max_retries: 2

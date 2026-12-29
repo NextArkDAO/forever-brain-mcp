@@ -1,0 +1,44 @@
+# NVIDIA NeMo Agent Toolkit + Forever Brain MCP (stdio)
+# Gives any NVIDIA NeMo Agent encrypted, bi-temporal, local-first memory in 3 lines.
+#
+# Quickstart:
+#   export NVIDIA_API_KEY="nvapi-..."
+#   nat mcp client tool list --transport stdio --command "uvx" --args "forever-brain-mcp"
+#   nat run --config_file config.yml --input "Remember our architecture decision and verify recall."
+
+llms:
+  nim_llm:
+    _type: nim
+    model_name: nvidia/nemotron-3.5-lightning-30b-a3b
+    temperature: 0.0
+    max_tokens: 1024
+
+function_groups:
+  forever_brain:
+    _type: mcp_client
+    server:
+      transport: stdio
+      command: "uvx"
+      args:
+        - "forever-brain-mcp"
+      env:
+        FOREVER_BRAIN_ACTOR: "nemo-agent"
+        FASTMCP_CHECK_FOR_UPDATES: "off"
+    include:
+      - brain_startup
+      - brain_remember
+      - brain_recall
+      - brain_correct
+      - brain_trace
+      - brain_health
+      - steward_preview
+      - steward_apply
+      - steward_undo
+
+workflow:
+  _type: react_agent
+  tool_names:
+    - forever_brain
+  llm_name: nim_llm
+  verbose: true
+  parse_agent_response_max_retries: 2

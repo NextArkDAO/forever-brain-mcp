@@ -1,0 +1,47 @@
+{
+  "schema": "nextark.forever-brain.adversarial-eval.v1",
+  "package": "forever-brain-mcp@0.3.0",
+  "mode": "LOCAL_DETERMINISTIC_ZERO_COST",
+  "scenarios_per_pillar": 40,
+  "total_cases": 163,
+  "total_passed": 163,
+  "overall_score": 1.0,
+  "elapsed_s": 0.155,
+  "throughput_cases_per_sec": 1051.6,
+  "pillars": {
+    "bitemporal_supersede": {
+      "passed": 40,
+      "total": 40,
+      "score": 1.0
+    },
+    "crew_airlock_fail_closed": {
+      "passed": 40,
+      "total": 40,
+      "score": 1.0
+    },
+    "poisoning_provenance": {
+      "passed": 40,
+      "total": 40,
+      "score": 1.0
+    },
+    "bitemporal_as_of_isolation": {
+      "passed": 40,
+      "total": 40,
+      "score": 1.0
+    },
+    "aes256gcm_confidentiality_and_tamper": {
+      "passed": 2,
+      "total": 2,
+      "score": 1.0,
+      "details": {
+        "no_plaintext_on_disk": true,
+        "gcm_tamper_detected": true
+      }
+    },
+    "steward_compaction_lossless_undo": {
+      "passed": 1,
+      "total": 1,
+      "score": 1.0
+    }
+  }
+}

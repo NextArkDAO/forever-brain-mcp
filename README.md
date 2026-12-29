@@ -153,6 +153,13 @@ See [`ring3/README.md`](./ring3/README.md) for the charts, raw JSON receipts, an
 
 ---
 
+## NVIDIA NeMo Agent Toolkit Integration & Adversarial Memory Benchmark
+
+- **Official NVIDIA NeMo Agent Toolkit (`nat`) stdio MCP Example (`examples/nvidia-nemo-agent-toolkit/`):** Drop-in [`config.yml`](./examples/nvidia-nemo-agent-toolkit/config.yml) for NVIDIA NIM (`nvidia/nemotron-3.5-lightning-30b-a3b`), 100% local [`config.local-openai.yml`](./examples/nvidia-nemo-agent-toolkit/config.local-openai.yml), and zero-key live stdio verifier [`verify_nemo_mcp_handshake.py`](./examples/nvidia-nemo-agent-toolkit/verify_nemo_mcp_handshake.py) (`NEMO_MCP_HANDSHAKE_PASS`, 19 tools discovered, 9 config tools verified, AES-256-GCM confirmed).
+- **10K-Scale-Ready Adversarial Memory Benchmark (`benchmarks/adversarial_memory_eval/`):** Deterministic 6-pillar evaluation harness ([`README.md`](./benchmarks/adversarial_memory_eval/README.md) · [`SCORECARD.md`](./benchmarks/adversarial_memory_eval/out/SCORECARD.md)) verifying bi-temporal supersede, fail-closed Crew Airlock secret/PII rejection, untrusted poisoning provenance, bi-temporal `as_of` isolation, AES-256-GCM confidentiality & tamper rejection, and lossless Memory Steward undo — **`163 / 163` (`100.0%`) PASS** locally in `~0.16s` (`>1,000 cases/sec`), scalable to `--per-pillar 2500` (`10,000+` scenarios).
+
+---
+
 ## Environment Variables
 
 | Variable | Default | Description |
