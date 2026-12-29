@@ -22,6 +22,18 @@ EXPECTED_PROOFS = {
         "461915dbb3862e00b04e6d88784ba6ae99b779e5fde3d5bdf6d420cdf2c15566",
         "theorem three_ring_isolation_invariant",
     ),
+    "ProudotterCapSafety.lean": (
+        "4f28e88e99d1e9261ba051ee6489b05370c0c3a9dbcd39f913505374ab9b09ef",
+        "theorem proudotter_cap_and_tap_safety_invariant",
+    ),
+    "WalkingIPAirlock.lean": (
+        "8dea8d45984c1c425dc5ec4e3b6e85cdfd0aaab7af1c4268e64f9d0675f0ddc7",
+        "theorem walking_ip_airlock_safety_invariant",
+    ),
+    "MicroduckNoGoSafety.lean": (
+        "003b14d0af4d25ac96bcc9c302c84f0868d77d3a45be3e19de136f71267584ba",
+        "theorem microduck_nogo_geofence_safety_invariant",
+    ),
 }
 
 FORBIDDEN_PROOF_TOKENS = re.compile(r"\b(sorry|admit|axiom)\b")
@@ -56,7 +68,15 @@ def test_lean4_project_metadata_and_no_private_leaks():
     assert readme.is_file()
 
     lake_text = lakefile.read_text(encoding="utf-8")
-    for mod in ("TwoRingIsolation", "BitemporalLineage", "StewardReversibility", "ThreeRingIsolation"):
+    for mod in (
+        "TwoRingIsolation",
+        "BitemporalLineage",
+        "StewardReversibility",
+        "ThreeRingIsolation",
+        "ProudotterCapSafety",
+        "WalkingIPAirlock",
+        "MicroduckNoGoSafety",
+    ):
         assert mod in lake_text
 
     assert toolchain.read_text(encoding="utf-8").strip() == "leanprover/lean4:v4.35.0"

@@ -5,4 +5,12 @@ package foreverBrainProofs
 
 @[default_target]
 lean_lib ForeverBrainProofs where
-  roots := #[`TwoRingIsolation, `BitemporalLineage, `StewardReversibility, `ThreeRingIsolation]
+  roots := #[
+    `TwoRingIsolation,
+    `BitemporalLineage,
+    `StewardReversibility,
+    `ThreeRingIsolation,
+    `ProudotterCapSafety,
+    `WalkingIPAirlock,
+    `MicroduckNoGoSafety
+  ]
