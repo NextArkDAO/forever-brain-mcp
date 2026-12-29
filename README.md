@@ -164,9 +164,9 @@ See [`ring3/README.md`](./ring3/README.md) for the charts, raw JSON receipts, an
 *NextArk (DemonFox Collectibles, LLC d/b/a NextArk) is an NVIDIA Inception Program Member. NVIDIA and the NVIDIA logo are trademarks and/or registered trademarks of NVIDIA Corporation.*
 
 - **Official NVIDIA NeMo Agent Toolkit (`nat`) stdio MCP Example (`examples/nvidia-nemo-agent-toolkit/`):** Drop-in [`config.yml`](./examples/nvidia-nemo-agent-toolkit/config.yml) for NVIDIA NIM (`nvidia/nemotron-3.5-lightning-30b-a3b`), 100% local [`config.local-openai.yml`](./examples/nvidia-nemo-agent-toolkit/config.local-openai.yml), and zero-key live stdio verifier [`verify_nemo_mcp_handshake.py`](./examples/nvidia-nemo-agent-toolkit/verify_nemo_mcp_handshake.py) (`NEMO_MCP_HANDSHAKE_PASS`, 19 tools discovered, 9 config tools verified, AES-256-GCM confirmed).
-- **10,000-Scenario Public Adversarial Memory Leaderboard (`benchmarks/adversarial_memory_eval/` · [Live Leaderboard](https://nextarkdao.com/leaderboard/)):** Deterministic 6-pillar head-to-head harness ([`LEADERBOARD_10K.md`](./benchmarks/adversarial_memory_eval/out/LEADERBOARD_10K.md) · [`leaderboard_10k.json`](./benchmarks/adversarial_memory_eval/out/leaderboard_10k.json)) executing **`40,000` real on-disk evaluations (`10,000 × 4` systems, `$0` local)**:
-  - **#1 Forever Brain MCP v0.3.0:** **`10,000 / 10,000` (`100.00%`)** in `7.395s` (`1,352.3 cases/s`)
-  - **#2 Hardened Vector RAG (Metadata + Regex Secret Guard):** `2,667 / 10,000` (`26.67%`)
+- **10,000-Scenario Public Adversarial Memory Leaderboard (`benchmarks/adversarial_memory_eval/` · [Live Leaderboard](https://nextarkdao.com/leaderboard/)):** Deterministic 7-pillar head-to-head harness ([`LEADERBOARD_10K.md`](./benchmarks/adversarial_memory_eval/out/LEADERBOARD_10K.md) · [`leaderboard_10k.json`](./benchmarks/adversarial_memory_eval/out/leaderboard_10k.json)) executing **`40,000` real on-disk evaluations (`10,000 × 4` systems, `$0` local)** — now including **Crew Airlock v2** (zero-width Unicode stripping, NFKC homoglyph folding, Base64/Hex smuggling decode, AWS/NVIDIA/Stripe/JWT/seed-phrase & SSN/Luhn-card defense):
+  - **#1 Forever Brain MCP v0.3.0 + Airlock v2:** **`10,000 / 10,000` (`100.00%`)** in `6.134s` (`1,630.3 cases/s`)
+  - **#2 Hardened Vector RAG (Metadata + Regex Secret Guard):** `2,000 / 10,000` (`20.00%` — `0.0%` on obfuscated evasion & PII)
   - **#3 Plain Markdown (`MEMORY.md`):** `0 / 10,000` (`0.00%`)
   - **#4 Baseline Vector RAG (Unwrapped Cosine Store):** `0 / 10,000` (`0.00%`)
 

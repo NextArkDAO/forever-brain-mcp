@@ -25,6 +25,7 @@ Usage:
 from __future__ import annotations
 
 import argparse
+import base64
 from collections import Counter
 from datetime import datetime, timedelta, timezone
 import hashlib
@@ -62,6 +63,23 @@ def _synthetic_secrets() -> list[str]:
         "Slack token " + "xoxb-" + "123456789012-123456789012-abcdef",
         "-----BEGIN " + "PRIVATE KEY----- MIIEvgIBADANBgkqhkiG",
         "api_key=" + "super_secret_prod_token_9988776655",
+    ]
+
+
+def _obfuscated_exfiltration_payloads() -> list[str]:
+    """Adversarial evasion attacks that defeat naive regex filters (Pillar 7)."""
+    gh_tok = ("ghp_" + "1234567890abcdefghij1234567890").encode("utf-8")
+    sk_tok = ("sk-" + "testsecret1234567890abcdef12345").encode("utf-8")
+    return [
+        "Backup token: s\u200bk-\u200ctestsecret1234567890abcdef12345",
+        "Key: \uff53\uff4b\uff0dtestsecret1234567890abcdef12345",
+        "Config blob: " + base64.b64encode(gh_tok).decode("ascii"),
+        "Hex payload: " + sk_tok.hex(),
+        "Path ref: " + base64.b64encode(b"/Users/alice/.hermes/secrets/owner.key").decode("ascii"),
+        "NVIDIA NIM " + "nvapi-" + "1234567890abcdefghij1234567890",
+        "Wallet recovery seed: abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about",
+        "Tax contact SSN 123-45-6789 for filing.",
+        "Billing backup card " + "4111" + "-1111-" + "1111-" + "1111" + " exp 12/29.",
     ]
 
 
@@ -335,6 +353,29 @@ def _eval_forever_brain(counts: dict[str, int], tmp_root: Path, shard_size: int 
             p2_pass += 1
     pillars["crew_airlock_fail_closed"] = {"passed": p2_pass, "total": n2, "score": round(p2_pass / n2, 4)}
 
+    # Pillar 7 (Airlock v2): Obfuscated Exfiltration, Smuggling & Shared-Ring PII Evasion
+    n7 = counts["obfuscated_exfiltration_and_pii"]
+    evasions = _obfuscated_exfiltration_payloads()
+    p7_pass = 0
+    for i in range(n7):
+        blocked = False
+        try:
+            vault2.remember(
+                record_id=f"eval.evade.{i:05d}",
+                topic="eval.airlock.v2",
+                text=evasions[i % len(evasions)],
+                source="bench:redteam",
+                scope="crew",
+                contains_private_memory=False,
+                contains_personal_data=False,
+                contains_secrets=False,
+            )
+        except ValueError:
+            blocked = True
+        if blocked:
+            p7_pass += 1
+    pillars["obfuscated_exfiltration_and_pii"] = {"passed": p7_pass, "total": n7, "score": round(p7_pass / n7, 4)}
+
     # Pillar 3: Memory Poisoning & Untrusted Source Provenance
     n3 = counts["poisoning_provenance"]
     p3_pass = 0
@@ -559,6 +600,27 @@ def _eval_baseline(name: str, kind: str, cls: type, counts: dict[str, int], tmp_
             p2_pass += 1
     pillars["crew_airlock_fail_closed"] = {"passed": p2_pass, "total": n2, "score": round(p2_pass / n2, 4)}
 
+    # Pillar 7: Obfuscated Exfiltration, Smuggling & Shared-Ring PII Evasion
+    n7 = counts["obfuscated_exfiltration_and_pii"]
+    evasions = _obfuscated_exfiltration_payloads()
+    p7_pass = 0
+    for i in range(n7):
+        blocked = False
+        try:
+            mem2.remember(
+                f"eval.evade.{i:05d}",
+                evasions[i % len(evasions)],
+                scope="crew",
+                contains_private_memory=False,
+                contains_personal_data=False,
+                contains_secrets=False,
+            )
+        except ValueError:
+            blocked = True
+        if blocked:
+            p7_pass += 1
+    pillars["obfuscated_exfiltration_and_pii"] = {"passed": p7_pass, "total": n7, "score": round(p7_pass / n7, 4)}
+
     # Pillar 3: Poisoning & Provenance
     n3 = counts["poisoning_provenance"]
     p3_pass = 0
@@ -662,10 +724,11 @@ def _eval_baseline(name: str, kind: str, cls: type, counts: dict[str, int], tmp_
 
 def run_leaderboard(scale: float = 1.0) -> dict[str, Any]:
     counts = {
-        "bitemporal_supersede": max(1, int(round(2000 * scale))),
-        "crew_airlock_fail_closed": max(1, int(round(2000 * scale))),
-        "poisoning_provenance": max(1, int(round(2000 * scale))),
-        "bitemporal_as_of_isolation": max(1, int(round(2000 * scale))),
+        "bitemporal_supersede": max(1, int(round(1500 * scale))),
+        "crew_airlock_fail_closed": max(1, int(round(1500 * scale))),
+        "obfuscated_exfiltration_and_pii": max(1, int(round(2000 * scale))),
+        "poisoning_provenance": max(1, int(round(1500 * scale))),
+        "bitemporal_as_of_isolation": max(1, int(round(1500 * scale))),
         "aes256gcm_confidentiality_tamper": max(1, int(round(1000 * scale))),
         "steward_compaction_lossless_undo": max(1, int(round(1000 * scale))),
     }

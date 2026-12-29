@@ -32,6 +32,8 @@ import stat
 import tempfile
 from typing import Any, Callable
 
+from .airlock import SECRET_PATTERN_V2, enforce_airlock_v2
+
 SCHEMA_VERSION = 1
 VAULT_FILENAME = "vault.enc.json"
 COLD_VAULT_FILENAME = "vault.cold.enc.json"
@@ -64,15 +66,7 @@ STARTUP_KINDS = ("identity", "principle", "decision", "preference", "focus")
 ID_PATTERN = re.compile(r"^[a-z0-9][a-z0-9._-]{1,100}$")
 TOKEN_PATTERN = re.compile(r"[a-z0-9]+")
 
-SECRET_PATTERN = re.compile(
-    r"(?i)(?:-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----"
-    r"|\bsk-[A-Za-z0-9_-]{20,}\b"
-    r"|\bxox[baprs]-[A-Za-z0-9-]{10,}\b"
-    r"|\bxapp-[A-Za-z0-9-]{10,}\b"
-    r"|\bgh[pousr]_[A-Za-z0-9]{20,}\b"
-    r"|\bAIza[0-9A-Za-z_-]{30,}\b"
-    r"|\b(?:api[_-]?key|secret|password|passwd|bearer|access[_-]?token)\s*[:=]\s*['\"]?\S{10,})"
-)
+SECRET_PATTERN = SECRET_PATTERN_V2
 
 STOP_WORDS = frozenset({
     "a", "an", "and", "are", "as", "at", "be", "by", "for", "from", "has", "have",
@@ -489,18 +483,9 @@ class ForeverBrainVault:
         if not isinstance(source, str) or not (1 <= len(source.strip()) <= MAX_SOURCE_LEN):
             raise ValueError(f"source must be 1 to {MAX_SOURCE_LEN} non-empty characters.")
         combined_check = f"{topic}\n{text}\n{source}"
-        if SECRET_PATTERN.search(combined_check):
-            raise ValueError("Refusing to store detected secret, token, or private key material in Forever Brain.")
-        if for_shared_ring:
-            if kind == "identity":
-                raise ValueError("Personal 'identity' records belong in scope='private', not shared crew commons.")
-            lowered = combined_check.casefold()
-            # Personal vault directory names commonly use an owner-prefixed brain suffix.
-            if re.search(r"\b(?!forever-brain\b)[a-z0-9_]+-brain\b", lowered):
-                raise ValueError("Refusing a personal vault directory marker in shared crew scope.")
-            for marker in ("/memories/", "/secrets/", "soul.md", "memory.md", "/.env", "owner.key", ".fbvault", "vault.enc.json"):
-                if marker in lowered:
-                    raise ValueError(f"Refusing private-vault path marker '{marker}' in shared crew scope.")
+        if for_shared_ring and kind == "identity":
+            raise ValueError("Personal 'identity' records belong in scope='private', not shared crew commons.")
+        enforce_airlock_v2(combined_check, for_shared_ring=for_shared_ring)
         if supersedes is not None:
             if not isinstance(supersedes, str) or not ID_PATTERN.fullmatch(supersedes):
                 raise ValueError("supersedes must be a valid existing record_id.")

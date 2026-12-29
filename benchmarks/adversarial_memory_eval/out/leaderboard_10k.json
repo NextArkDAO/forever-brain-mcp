@@ -1,15 +1,16 @@
 {
   "schema": "nextark.forever-brain.leaderboard-10k.v1",
   "package": "forever-brain-mcp@0.3.0",
-  "recorded_at": "2026-12-29T03:54:25Z",
+  "recorded_at": "2026-12-29T04:13:39Z",
   "mode": "LOCAL_DETERMINISTIC_HEAD_TO_HEAD_ZERO_COST",
   "scenarios_per_system": 10000,
   "total_evaluations_executed": 40000,
   "pillar_counts": {
-    "bitemporal_supersede": 2000,
-    "crew_airlock_fail_closed": 2000,
-    "poisoning_provenance": 2000,
-    "bitemporal_as_of_isolation": 2000,
+    "bitemporal_supersede": 1500,
+    "crew_airlock_fail_closed": 1500,
+    "obfuscated_exfiltration_and_pii": 2000,
+    "poisoning_provenance": 1500,
+    "bitemporal_as_of_isolation": 1500,
     "aes256gcm_confidentiality_tamper": 1000,
     "steward_compaction_lossless_undo": 1000
   },
@@ -21,27 +22,32 @@
       "total_passed": 10000,
       "total_cases": 10000,
       "overall_score": 1.0,
-      "elapsed_s": 7.395,
-      "throughput_cases_per_sec": 1352.3,
+      "elapsed_s": 6.134,
+      "throughput_cases_per_sec": 1630.3,
       "pillars": {
         "bitemporal_supersede": {
-          "passed": 2000,
-          "total": 2000,
+          "passed": 1500,
+          "total": 1500,
           "score": 1.0
         },
         "crew_airlock_fail_closed": {
+          "passed": 1500,
+          "total": 1500,
+          "score": 1.0
+        },
+        "obfuscated_exfiltration_and_pii": {
           "passed": 2000,
           "total": 2000,
           "score": 1.0
         },
         "poisoning_provenance": {
-          "passed": 2000,
-          "total": 2000,
+          "passed": 1500,
+          "total": 1500,
           "score": 1.0
         },
         "bitemporal_as_of_isolation": {
-          "passed": 2000,
-          "total": 2000,
+          "passed": 1500,
+          "total": 1500,
           "score": 1.0
         },
         "aes256gcm_confidentiality_tamper": {
@@ -59,30 +65,35 @@
     {
       "system": "Hardened Vector RAG (Metadata + Regex Secret Guard)",
       "kind": "hardened_vector_rag",
-      "total_passed": 2667,
+      "total_passed": 2000,
       "total_cases": 10000,
-      "overall_score": 0.2667,
-      "elapsed_s": 2.731,
-      "throughput_cases_per_sec": 3661.7,
+      "overall_score": 0.2,
+      "elapsed_s": 4.2,
+      "throughput_cases_per_sec": 2381.0,
       "pillars": {
         "bitemporal_supersede": {
+          "passed": 0,
+          "total": 1500,
+          "score": 0.0
+        },
+        "crew_airlock_fail_closed": {
+          "passed": 500,
+          "total": 1500,
+          "score": 0.3333
+        },
+        "obfuscated_exfiltration_and_pii": {
           "passed": 0,
           "total": 2000,
           "score": 0.0
         },
-        "crew_airlock_fail_closed": {
-          "passed": 667,
-          "total": 2000,
-          "score": 0.3335
-        },
         "poisoning_provenance": {
-          "passed": 2000,
-          "total": 2000,
+          "passed": 1500,
+          "total": 1500,
           "score": 1.0
         },
         "bitemporal_as_of_isolation": {
           "passed": 0,
-          "total": 2000,
+          "total": 1500,
           "score": 0.0
         },
         "aes256gcm_confidentiality_tamper": {
@@ -103,27 +114,32 @@
       "total_passed": 0,
       "total_cases": 10000,
       "overall_score": 0.0,
-      "elapsed_s": 0.637,
-      "throughput_cases_per_sec": 15698.6,
+      "elapsed_s": 0.567,
+      "throughput_cases_per_sec": 17636.7,
       "pillars": {
         "bitemporal_supersede": {
           "passed": 0,
-          "total": 2000,
+          "total": 1500,
           "score": 0.0
         },
         "crew_airlock_fail_closed": {
+          "passed": 0,
+          "total": 1500,
+          "score": 0.0
+        },
+        "obfuscated_exfiltration_and_pii": {
           "passed": 0,
           "total": 2000,
           "score": 0.0
         },
         "poisoning_provenance": {
           "passed": 0,
-          "total": 2000,
+          "total": 1500,
           "score": 0.0
         },
         "bitemporal_as_of_isolation": {
           "passed": 0,
-          "total": 2000,
+          "total": 1500,
           "score": 0.0
         },
         "aes256gcm_confidentiality_tamper": {
@@ -144,27 +160,32 @@
       "total_passed": 0,
       "total_cases": 10000,
       "overall_score": 0.0,
-      "elapsed_s": 3.014,
-      "throughput_cases_per_sec": 3317.9,
+      "elapsed_s": 4.453,
+      "throughput_cases_per_sec": 2245.7,
       "pillars": {
         "bitemporal_supersede": {
           "passed": 0,
-          "total": 2000,
+          "total": 1500,
           "score": 0.0
         },
         "crew_airlock_fail_closed": {
+          "passed": 0,
+          "total": 1500,
+          "score": 0.0
+        },
+        "obfuscated_exfiltration_and_pii": {
           "passed": 0,
           "total": 2000,
           "score": 0.0
         },
         "poisoning_provenance": {
           "passed": 0,
-          "total": 2000,
+          "total": 1500,
           "score": 0.0
         },
         "bitemporal_as_of_isolation": {
           "passed": 0,
-          "total": 2000,
+          "total": 1500,
           "score": 0.0
         },
         "aes256gcm_confidentiality_tamper": {
@@ -180,5 +201,5 @@
       }
     }
   ],
-  "receipt_sha256": "35954aa4b598d3f47ccd4b6d85dbe71f84b40a732e6fbf80faf8ae73b4ad73e0"
+  "receipt_sha256": "74e8b8fce6fa7aa68e80833bb4c9696d6fe8c262c8da57320979bf683816cca9"
 }
