@@ -1,6 +1,10 @@
 # Forever Brain MCP
 
+[![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/NextArkDAO/forever-brain-mcp/blob/main/examples/try_forever_brain_in_colab.ipynb)
+
 **Local-first, encrypted, source-attributed, bi-temporal memory for AI agents.**
+
+> **Try it in 60 seconds with zero install:** Click **Open in Colab** above to run live AES-256-GCM bi-temporal time-travel, 6 Crew Airlock v2 adversarial smuggling attacks, lossless Memory Steward undo, and a live 163-case adversarial benchmark on a neutral Google Colab VM.
 
 Built with FastMCP for POSIX hosts. Verified host: Hermes Agent 0.23.3 on macOS. Other stdio clients below are example configurations.
 
