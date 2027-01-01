@@ -30,6 +30,14 @@ class TestForeverBrainMcpAgent(unittest.TestCase):
             self.assertNotIn("demo.port.v2", report["historical_ids"])
             self.assertEqual(report["steward_moved_ids"], ["demo.sprint.archived"])
             self.assertEqual(report["steward_restored_ids"], ["demo.sprint.archived"])
+            self.assertEqual(
+                report["steward_restored_text"],
+                "Completed staging verification checklist.",
+            )
+            self.assertRegex(
+                report["airlock_error"].lower(),
+                r"(secret|credential|airlock|refused|redacted)",
+            )
 
     def test_offline_demo_flag_with_ask_never_calls_network(self) -> None:
         with mock.patch("urllib.request.urlopen", side_effect=AssertionError("Network call forbidden in --offline-demo")):
@@ -79,6 +87,34 @@ class TestForeverBrainMcpAgent(unittest.TestCase):
                 self.assertTrue(loaded)
                 self.assertEqual(os.environ.get("LLM_MODEL"), "already-set-model")
                 self.assertEqual(os.environ.get("LLM_BASE_URL"), "http://127.0.0.1:9999/v1")
+
+    def test_subprocess_env_strips_ambient_api_keys(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            priv = Path(tmp) / "priv"
+            crew = Path(tmp) / "crew"
+            fake_host_env = {
+                "PATH": "/usr/bin:/bin",
+                "HOME": tmp,
+                "LLM_API_KEY": "sk-should-never-leak-to-child",
+                "OPENAI_API_KEY": "sk-openai-should-never-leak",
+                "AWS_SECRET_ACCESS_KEY": "aws-secret-never-leak",
+                "GITHUB_TOKEN": "ghp_secret_never_leak",
+            }
+            with mock.patch.dict(os.environ, fake_host_env, clear=True):
+                child_env = app._build_subprocess_env(priv, crew, actor="unit-actor")
+            self.assertEqual(child_env["PATH"], "/usr/bin:/bin")
+            self.assertEqual(child_env["FOREVER_BRAIN_DIR"], str(priv))
+            self.assertEqual(child_env["FOREVER_BRAIN_SHARED_DIR"], str(crew))
+            self.assertEqual(child_env["FOREVER_BRAIN_ACTOR"], "unit-actor")
+            self.assertEqual(child_env["FASTMCP_CHECK_FOR_UPDATES"], "off")
+            for forbidden in ("LLM_API_KEY", "OPENAI_API_KEY", "AWS_SECRET_ACCESS_KEY", "GITHUB_TOKEN"):
+                self.assertNotIn(forbidden, child_env)
+
+    def test_airlock_error_classifier_rejects_unrelated_runtime_errors(self) -> None:
+        self.assertTrue(app._is_airlock_rejection("Refused: secret or credential-shaped value detected"))
+        self.assertTrue(app._is_airlock_rejection("Crew Airlock blocked API key pattern"))
+        self.assertFalse(app._is_airlock_rejection("BrokenPipeError: MCP server disconnected"))
+        self.assertFalse(app._is_airlock_rejection("JSON parse error"))
 
 
 if __name__ == "__main__":

@@ -43,6 +43,45 @@ REQUIRED_MCP_TOOLS = frozenset(
     }
 )
 
+_SAFE_SUBPROCESS_ENV_KEYS = (
+    "PATH",
+    "HOME",
+    "USER",
+    "LOGNAME",
+    "LANG",
+    "LC_ALL",
+    "LC_CTYPE",
+    "TERM",
+    "TMPDIR",
+    "TEMP",
+    "TMP",
+    "SYSTEMROOT",
+    "PATHEXT",
+    "VIRTUAL_ENV",
+    "PYTHONPATH",
+    "PYTHONUTF8",
+    "SSL_CERT_FILE",
+    "SSL_CERT_DIR",
+)
+
+_AIRLOCK_ERROR_MARKERS = ("secret", "credential", "airlock", "refused", "redacted", "api key")
+
+
+def _is_airlock_rejection(message: str) -> bool:
+    """Return True only when an MCP error message specifically reflects airlock/secret refusal."""
+    lowered = (message or "").casefold()
+    return any(marker in lowered for marker in _AIRLOCK_ERROR_MARKERS)
+
+
+def _build_subprocess_env(priv_dir: Path, crew_dir: Path, actor: str | None = None) -> dict[str, str]:
+    """Build a minimal sanitized environment for the stdio MCP subprocess (never forwards LLM/API keys)."""
+    env = {k: os.environ[k] for k in _SAFE_SUBPROCESS_ENV_KEYS if k in os.environ}
+    env["FOREVER_BRAIN_DIR"] = str(priv_dir)
+    env["FOREVER_BRAIN_SHARED_DIR"] = str(crew_dir)
+    env["FOREVER_BRAIN_ACTOR"] = (actor or os.environ.get("FOREVER_BRAIN_ACTOR") or "mcp-stdio-demo").strip()
+    env["FASTMCP_CHECK_FOR_UPDATES"] = "off"
+    return env
+
 
 def load_env_file(env_path: Path | None = None) -> bool:
     """Load `.env` next to this script (or explicit path) without overriding existing env vars."""
@@ -92,11 +131,7 @@ async def open_forever_brain_session(vault_root: Path, actor: str | None = None)
     priv_dir.mkdir(mode=0o700, parents=True, exist_ok=True)
     crew_dir.mkdir(mode=0o700, parents=True, exist_ok=True)
 
-    env = dict(os.environ)
-    env["FOREVER_BRAIN_DIR"] = str(priv_dir)
-    env["FOREVER_BRAIN_SHARED_DIR"] = str(crew_dir)
-    env["FOREVER_BRAIN_ACTOR"] = (actor or os.environ.get("FOREVER_BRAIN_ACTOR") or "awesome-demo").strip()
-    env["FASTMCP_CHECK_FOR_UPDATES"] = "off"
+    env = _build_subprocess_env(priv_dir, crew_dir, actor=actor)
 
     server_params = StdioServerParameters(
         command=sys.executable,
@@ -211,8 +246,10 @@ async def run_mcp_memory_demo(vault_root: Path, actor: str | None = None) -> dic
                 },
             )
         except RuntimeError as exc:
-            airlock_blocked = True
             airlock_error = str(exc)
+            if not _is_airlock_rejection(airlock_error):
+                raise
+            airlock_blocked = True
 
         crew_leak_check = await call_mcp_json(
             session,
@@ -256,7 +293,18 @@ async def run_mcp_memory_demo(vault_root: Path, actor: str | None = None) -> dic
             "brain_recall",
             {"query": "staging verification checklist", "limit": 5},
         )
-        post_undo_ids = [r["id"] for r in post_undo_recall.get("records", [])]
+        post_undo_records = post_undo_recall.get("records", [])
+        restored_record = next(
+            (r for r in post_undo_records if r.get("id") == "demo.sprint.archived"),
+            None,
+        )
+        restored_text = restored_record.get("text", "") if isinstance(restored_record, dict) else ""
+        restored_content_exact = (
+            isinstance(restored_record, dict)
+            and restored_text == "Completed staging verification checklist."
+            and restored_record.get("source") == "ops:sprint-close"
+            and restored_record.get("status") == "completed"
+        )
 
         steward_exact_undo = (
             bool(plan_hash)
@@ -266,7 +314,7 @@ async def run_mcp_memory_demo(vault_root: Path, actor: str | None = None) -> dic
             and set(restored_ids) == expected_compacted
             and undone.get("restored_count") == len(expected_compacted)
             and health_after_undo.get("cold_archived_records") == 0
-            and "demo.sprint.archived" in post_undo_ids
+            and restored_content_exact
         )
 
         return {
@@ -288,6 +336,7 @@ async def run_mcp_memory_demo(vault_root: Path, actor: str | None = None) -> dic
             "steward_plan_hash": plan_hash,
             "steward_moved_ids": sorted(moved_ids),
             "steward_restored_ids": sorted(restored_ids),
+            "steward_restored_text": restored_text,
             "guidance": current_recall.get("guidance", ""),
         }
 

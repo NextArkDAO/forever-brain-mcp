@@ -31,7 +31,7 @@ Every memory operation runs over MCP JSON-RPC against a `forever-brain-mcp` stdi
 Requires Python `>=3.11` and [`uv`](https://docs.astral.sh/uv/).
 
 ```bash
-cd mcp_ai_agents/forever_brain_mcp_agent
+cd examples/mcp-stdio-client
 uv sync
 ```
 
@@ -55,7 +55,8 @@ uv run python forever_brain_mcp_agent.py --offline-demo --ask "What is the curre
 cp .env.example .env
 # Edit LLM_BASE_URL, LLM_MODEL, and LLM_API_KEY in .env
 uv run python forever_brain_mcp_agent.py --ask "What is the current gateway port?"
-uv run python forever_brain_mcp_agent.py --ask "What was the gateway port earlier?" --as-of "2026-06-21T12:00:00Z"
+# Point-in-time recall: pass the `t1_recorded_at` UTC timestamp returned by `--offline-demo`
+uv run python forever_brain_mcp_agent.py --ask "What was the gateway port earlier?" --as-of "<t1_recorded_at>"
 ```
 
 ## Tests
